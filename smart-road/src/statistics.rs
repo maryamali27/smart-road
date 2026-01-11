@@ -69,8 +69,9 @@ impl StatisticsManager {
         // Update individual vehicle statistics
         for vehicle in vehicles {
             // Track velocity statistics
-            self.stats.max_velocity = self.stats.max_velocity.max(vehicle.velocity);
-            self.stats.min_velocity = self.stats.min_velocity.min(vehicle.velocity);
+            let speed = vehicle.speed_controller.get_speed();
+            self.stats.max_velocity = self.stats.max_velocity.max(speed);
+            self.stats.min_velocity = self.stats.min_velocity.min(speed);
         }
     }
 

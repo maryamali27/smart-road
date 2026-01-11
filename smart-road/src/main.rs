@@ -89,7 +89,7 @@ fn main() -> Result<(), String> {
         }
         
         // Random spawning
-        if random_spawning && last_spawn_time.elapsed().as_millis() > 300 {
+        if random_spawning && last_spawn_time.elapsed().as_millis() > 333 {
             let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
             let dir = directions[rand::random::<usize>() % directions.len()];
             car_manager.spawn_vehicle(dir, current_time, &mut stats_manager);

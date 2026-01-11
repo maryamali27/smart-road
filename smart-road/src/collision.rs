@@ -10,11 +10,23 @@ pub struct CollisionDetector;
 
 impl CollisionDetector {
     pub fn check_collision(vehicle1: &Vehicle, vehicle2: &Vehicle) -> bool {
-        let dx = vehicle2.position.x as f32 - vehicle1.position.x as f32;
-        let dy = vehicle2.position.y as f32 - vehicle1.position.y as f32;
-        let distance = (dx * dx + dy * dy).sqrt();
-        
-        distance < 10.0 // Collision if closer than 10 units
+        let half_w1 = vehicle1.size.0 as f32 / 2.0;
+        let half_h1 = vehicle1.size.1 as f32 / 2.0;
+        let half_w2 = vehicle2.size.0 as f32 / 2.0;
+        let half_h2 = vehicle2.size.1 as f32 / 2.0;
+
+        let left1 = vehicle1.position.x as f32 - half_w1;
+        let right1 = vehicle1.position.x as f32 + half_w1;
+        let top1 = vehicle1.position.y as f32 - half_h1;
+        let bottom1 = vehicle1.position.y as f32 + half_h1;
+
+        let left2 = vehicle2.position.x as f32 - half_w2;
+        let right2 = vehicle2.position.x as f32 + half_w2;
+        let top2 = vehicle2.position.y as f32 - half_h2;
+        let bottom2 = vehicle2.position.y as f32 + half_h2;
+
+        // Check for overlap
+        !(right1 <= left2 || right2 <= left1 || bottom1 <= top2 || bottom2 <= top1)
     }
 
     pub fn check_safety_violation(vehicle1: &Vehicle, vehicle2: &Vehicle) -> bool {
