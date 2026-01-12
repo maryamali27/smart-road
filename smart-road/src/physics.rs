@@ -17,8 +17,7 @@ impl PhysicsEngine {
         vehicle.speed_controller.update(dt);
 
         // Calculate direction vector based on current route target
-        if vehicle.current_route_index < vehicle.route_points.len() {
-            let target = vehicle.route_points[vehicle.current_route_index];
+        if let Some(target) = vehicle.path.get_current_waypoint() {
             let current = vehicle.position;
 
             let dx = target.x as f32 - current.x as f32;

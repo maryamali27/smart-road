@@ -1,5 +1,6 @@
 use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
+use sdl2::image::LoadTexture;
 use std::time::{Duration, Instant};
 use std::time::SystemTime;
 
@@ -9,6 +10,7 @@ mod rendering;
 mod statistics;
 mod collision;
 mod types;
+mod path;
 
 use car::CarManager;
 use rendering::Renderer;
@@ -28,7 +30,12 @@ fn main() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     
     let mut canvas = window.into_canvas().build().map_err(|e| e.to_string())?;
-    
+
+    // Load textures
+    let texture_creator = canvas.texture_creator();
+    let vehicle_texture = texture_creator.load_texture("assets/vehicle/redCar.png")?;
+    let road_texture = texture_creator.load_texture("assets/roud.png")?;
+
     // Initialize managers
     let mut car_manager = CarManager::new();
     let mut renderer = Renderer::new();
@@ -124,8 +131,8 @@ fn main() -> Result<(), String> {
         stats_manager.update_completed_stats(current_time);
         
         // Render everything
-        renderer.render_background(&mut canvas)?;
-        car_manager.render_vehicles(&mut canvas, None)?;
+        renderer.render_background(&mut canvas, Some(&road_texture))?;
+        car_manager.render_vehicles(&mut canvas, Some(&vehicle_texture))?;
         renderer.render_grid(&mut canvas)?;
         renderer.render_hitboxes(&mut canvas, &car_manager.vehicles)?;
         

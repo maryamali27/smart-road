@@ -51,7 +51,7 @@ impl CarManager {
         }
 
         // Assign lane
-        let lane = (self.next_id as usize) % 3;
+        let lane = (self.next_id as usize) % crate::types::NUMBER_OF_LANES;
 
         // Check if there's already a vehicle near the spawn position
         let spawn_pos = Vehicle::get_start_position_with_lane(direction, lane);
@@ -67,9 +67,6 @@ impl CarManager {
             1 => crate::types::Route::Straight,
             _ => crate::types::Route::Left,
         };
-
-        // Assign lane based on id % 3
-        let lane = (self.next_id as usize) % 3;
 
         let mut vehicle = Vehicle::new(self.next_id, direction, route, lane, spawn_time);
 
@@ -110,18 +107,17 @@ impl CarManager {
             vehicle.distance_traveled += vehicle.speed_controller.get_speed() * dt;
 
             // Check if vehicle has reached its target point
-            if vehicle.current_route_index < vehicle.route_points.len() {
-                let target_point = vehicle.route_points[vehicle.current_route_index];
+            if let Some(target_point) = vehicle.path.get_current_waypoint() {
                 let distance_to_target = PhysicsEngine::calculate_distance(
                     vehicle.position,
                     target_point
                 );
 
                 if distance_to_target < 2.0 {
-                    vehicle.current_route_index += 1;
+                    vehicle.path.advance();
 
                     // Mark completion when vehicle exits the simulation area
-                    if vehicle.current_route_index >= vehicle.route_points.len() {
+                    if vehicle.path.is_complete() {
                         if vehicle.end_time.is_none() {
                             vehicle.end_time = Some(current_time);
                         }
@@ -153,23 +149,18 @@ impl CarManager {
         for vehicle in &self.vehicles {
             if let Some(tex) = texture {
                 let rect = sdl2::rect::Rect::new(
-                    vehicle.position.x,
-                    vehicle.position.y,
-                    vehicle.size.0,
-                    vehicle.size.1,
+                    vehicle.position.x - 20,
+                    vehicle.position.y - 20,
+                    40,
+                    40,
                 );
                 
-                // Rotate texture based on route direction for proper animation
-                let rotation_angle = match (vehicle.direction, vehicle.route) {
-                    (Direction::North, crate::types::Route::Right) => 90.0,
-                    (Direction::North, crate::types::Route::Left) => -90.0,
-                    (Direction::South, crate::types::Route::Right) => -90.0,
-                    (Direction::South, crate::types::Route::Left) => 90.0,
-                    (Direction::East, crate::types::Route::Right) => -180.0,
-                    (Direction::East, crate::types::Route::Left) => 0.0,
-                    (Direction::West, crate::types::Route::Right) => 0.0,
-                    (Direction::West, crate::types::Route::Left) => -180.0,
-                    _ => 0.0, // Straight routes maintain original orientation
+                // Rotate texture based on direction (assuming image faces East/right)
+                let rotation_angle = match vehicle.direction {
+                    Direction::North => 90.0,
+                    Direction::South => 270.0,
+                    Direction::East => 0.0,
+                    Direction::West => 180.0,
                 };
                 
                 canvas.copy_ex(tex, None, rect, rotation_angle, None, false, false)?;
