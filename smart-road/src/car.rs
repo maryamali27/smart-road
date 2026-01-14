@@ -2,8 +2,9 @@ use crate::types::{Direction, Vehicle};
 use crate::physics::PhysicsEngine;
 use crate::collision::CollisionDetector;
 use crate::statistics::StatisticsManager;
-use sdl2::render::{Canvas, Texture};
-use sdl2::video::Window;
+use ggez::graphics::{self, DrawParam, Color, MeshBuilder, Rect};
+use ggez::Context;
+use ggez::mint;
 use rand::Rng;
 
 pub struct CarManager {
@@ -27,7 +28,7 @@ impl CarManager {
         }
     }
 
-    pub fn spawn_vehicle(&mut self, direction: Direction, spawn_time: f64, stats: &mut StatisticsManager) -> bool {
+    pub fn spawn_vehicle(&mut self, direction: Direction, spawn_time: f64, stats: &mut StatisticsManager, intersection_manager: &mut crate::intersection::IntersectionManager) -> bool {
         // Rate limiting: New cars can only be added every 333ms
         if spawn_time - self.last_spawn_time < 0.333 {
             return false;
@@ -57,7 +58,7 @@ impl CarManager {
         let spawn_pos = Vehicle::get_start_position_with_lane(direction, lane);
         for vehicle in &self.vehicles {
             let distance = crate::physics::PhysicsEngine::calculate_distance(spawn_pos, vehicle.position);
-            if distance < 50.0 { // Don't spawn if another vehicle is within 50 units
+            if distance < 130.0 { // Don't spawn if another vehicle is within safety distance
                 return false;
             }
         }
@@ -70,12 +71,18 @@ impl CarManager {
 
         let mut vehicle = Vehicle::new(self.next_id, direction, route, lane, spawn_time);
 
+        // Randomly assign AI controller (50% chance)
+        if rand::thread_rng().gen_bool(0.5) {
+            vehicle.ai_controller = Some(crate::ai::AICarController::new());
+        }
+
         // Set initial target speed (default 100.0 units per second)
         let initial_speed = 100.0;
         vehicle.speed_controller.set_target_speed(initial_speed);
 
         stats.add_route(vehicle.route);
         self.vehicles.push(vehicle);
+        intersection_manager.register_vehicle(self.vehicles.last().unwrap());
         self.next_id += 1;
         self.last_spawn_time = spawn_time;
         true
@@ -93,33 +100,41 @@ impl CarManager {
         // First, detect potential conflicts and adjust velocities
         self.physics_engine.enforce_safety_distance(&mut self.vehicles);
 
+        // Collect vehicle positions for AI sensor data (to avoid borrowing issues)
+        let vehicle_positions: Vec<(ggez::glam::Vec2, f32)> = self.vehicles.iter()
+            .map(|v| (v.position, v.speed_controller.get_speed()))
+            .collect();
+
         // Update each vehicle's position and state
-        for vehicle in &mut self.vehicles {
-            // Record when vehicle enters intersection
-            if vehicle.is_in_intersection() && vehicle.entered_intersection_time.is_none() {
-                vehicle.entered_intersection_time = Some(current_time);
+        for i in 0..self.vehicles.len() {
+            // Record when vehicle enters intersection (separate scope)
+            let should_record_entry = {
+                self.vehicles[i].is_in_intersection() && self.vehicles[i].entered_intersection_time.is_none()
+            };
+            if should_record_entry {
+                self.vehicles[i].entered_intersection_time = Some(current_time);
             }
 
-            // Update position using physics
-            self.physics_engine.update_position(vehicle, dt);
+            // Update position using physics (with AI if available)
+            self.physics_engine.update_position(&mut self.vehicles[i], dt, &vehicle_positions);
 
             // Update distance traveled
-            vehicle.distance_traveled += vehicle.speed_controller.get_speed() * dt;
+            self.vehicles[i].distance_traveled += self.vehicles[i].speed_controller.get_speed() * dt;
 
             // Check if vehicle has reached its target point
-            if let Some(target_point) = vehicle.path.get_current_waypoint() {
+            if let Some(target_point) = self.vehicles[i].path.get_current_waypoint() {
                 let distance_to_target = PhysicsEngine::calculate_distance(
-                    vehicle.position,
+                    self.vehicles[i].position,
                     target_point
                 );
 
                 if distance_to_target < 2.0 {
-                    vehicle.path.advance();
+                    self.vehicles[i].path.advance();
 
                     // Mark completion when vehicle exits the simulation area
-                    if vehicle.path.is_complete() {
-                        if vehicle.end_time.is_none() {
-                            vehicle.end_time = Some(current_time);
+                    if self.vehicles[i].path.is_complete() {
+                        if self.vehicles[i].end_time.is_none() {
+                            self.vehicles[i].end_time = Some(current_time);
                         }
                     }
                 }
@@ -145,39 +160,53 @@ impl CarManager {
         CollisionDetector::detect_all_close_calls(&self.vehicles)
     }
 
-    pub fn render_vehicles(&self, canvas: &mut Canvas<Window>, texture: Option<&Texture>) -> Result<(), String> {
+    pub fn render_vehicles(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, texture: Option<&graphics::Image>) -> Result<(), ggez::GameError> {
         for vehicle in &self.vehicles {
             if let Some(tex) = texture {
-                let rect = sdl2::rect::Rect::new(
-                    vehicle.position.x - 20,
-                    vehicle.position.y - 20,
-                    40,
-                    40,
-                );
-                
-                // Rotate texture based on direction (assuming image faces East/right)
-                let rotation_angle = match vehicle.direction {
-                    Direction::North => 90.0,
-                    Direction::South => 270.0,
-                    Direction::East => 0.0,
-                    Direction::West => 180.0,
+                // Calculate rotation based on movement direction
+                let rotation_angle = if let Some(next_waypoint) = vehicle.path.get_current_waypoint() {
+                    let dx = next_waypoint.x - vehicle.position.x;
+                    let dy = next_waypoint.y - vehicle.position.y;
+                    dy.atan2(dx) // atan2(dy, dx) gives angle from positive x-axis
+                } else {
+                    // Fallback to direction-based rotation
+                    match vehicle.direction {
+                        Direction::North => 90.0_f32.to_radians(),
+                        Direction::South => 270.0_f32.to_radians(),
+                        Direction::East => 0.0,
+                        Direction::West => 180.0_f32.to_radians(),
+                    }
                 };
-                
-                canvas.copy_ex(tex, None, rect, rotation_angle, None, false, false)?;
+
+                // Scale to fit vehicle size
+                let scale_x = vehicle.size.0 as f32 / tex.width() as f32;
+                let scale_y = vehicle.size.1 as f32 / tex.height() as f32;
+
+                let draw_param = DrawParam::default()
+                    .dest(mint::Point2 { x: vehicle.position.x, y: vehicle.position.y })
+                    .rotation(rotation_angle)
+                    .scale([scale_x, scale_y])
+                    .offset(mint::Point2 { x: 0.5, y: 0.5 }); // center rotation
+
+                canvas.draw(tex, draw_param);
             } else {
                 // Fallback to colored rectangle
                 let color = match vehicle.route {
-                    crate::types::Route::Right => sdl2::pixels::Color::RGB(255, 0, 0),     // Red
-                    crate::types::Route::Straight => sdl2::pixels::Color::RGB(0, 255, 0), // Green
-                    crate::types::Route::Left => sdl2::pixels::Color::RGB(0, 0, 255),     // Blue
+                    crate::types::Route::Right => Color::RED,
+                    crate::types::Route::Straight => Color::GREEN,
+                    crate::types::Route::Left => Color::BLUE,
                 };
-                canvas.set_draw_color(color);
-                canvas.fill_rect(sdl2::rect::Rect::new(
+                let rect = Rect::new(
                     vehicle.position.x,
                     vehicle.position.y,
-                    vehicle.size.0,
-                    vehicle.size.1,
-                ))?;
+                    vehicle.size.0 as f32,
+                    vehicle.size.1 as f32,
+                );
+                let mut builder = MeshBuilder::new();
+                builder.rectangle(graphics::DrawMode::fill(), rect, color)?;
+                let mesh_data = builder.build();
+                let mesh = graphics::Mesh::from_data(ctx, mesh_data);
+                canvas.draw(&mesh, DrawParam::default());
             }
         }
         Ok(())

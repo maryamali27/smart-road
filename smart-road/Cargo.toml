@@ -4,6 +4,5 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-sdl2 = { version = "0.38", features = ["image", "ttf"] }
+ggez = "0.9"
 rand = "0.8"
-lazy_static = "1.4"

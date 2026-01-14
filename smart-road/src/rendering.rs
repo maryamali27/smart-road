@@ -1,12 +1,11 @@
-use sdl2::render::Canvas;
-use sdl2::video::Window;
-use sdl2::pixels::Color;
+use ggez::graphics::{self, DrawParam, Color, MeshBuilder, Rect};
+use ggez::Context;
 
 pub struct Renderer {
     pub show_grid: bool,
     pub show_hitboxes: bool,
     pub show_intersection_overlay: bool,
-    pub intersection_bounds: (i32, i32, u32, u32),
+    pub intersection_bounds: (f32, f32, f32, f32),
 }
 
 impl Renderer {
@@ -15,95 +14,98 @@ impl Renderer {
             show_grid: false,
             show_hitboxes: false,
             show_intersection_overlay: false,
-            intersection_bounds: (300, 200, 200, 200),
+            intersection_bounds: (350.0, 350.0, 100.0, 100.0),
         }
     }
 
-    pub fn render_background(&self, canvas: &mut Canvas<Window>, background_texture: Option<&sdl2::render::Texture>) -> Result<(), String> {
+    pub fn render_background(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, background_texture: Option<&graphics::Image>) -> Result<(), ggez::GameError> {
         if let Some(tex) = background_texture {
-            canvas.copy(tex, None, None)?;
+            // Scale the texture to fit the 800x800 window
+            let scale_x = 800.0 / tex.width() as f32;
+            let scale_y = 800.0 / tex.height() as f32;
+            canvas.draw(tex, DrawParam::default().scale([scale_x, scale_y]));
         } else {
-            canvas.set_draw_color(Color::RGB(240, 240, 240)); // Light gray background
-            canvas.clear();
-            
             // Draw road surfaces
-            canvas.set_draw_color(Color::RGB(100, 100, 100)); // Dark gray road
-            // Horizontal road
-            canvas.fill_rect(sdl2::rect::Rect::new(0, 350, 800, 100))?;
-            // Vertical road  
-            canvas.fill_rect(sdl2::rect::Rect::new(350, 0, 100, 800))?;
-            
-            // Draw intersection
-            canvas.set_draw_color(Color::RGB(80, 80, 80)); // Slightly darker intersection
-            canvas.fill_rect(sdl2::rect::Rect::new(350, 350, 100, 100))?;
-            
+            let mut builder = MeshBuilder::new();
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(0.0, 350.0, 800.0, 100.0), Color::from_rgb(100, 100, 100))?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(350.0, 0.0, 100.0, 800.0), Color::from_rgb(100, 100, 100))?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(350.0, 350.0, 100.0, 100.0), Color::from_rgb(80, 80, 80))?;
+            let road_mesh_data = builder.build();
+            let road_mesh = graphics::Mesh::from_data(ctx, road_mesh_data);
+            canvas.draw(&road_mesh, DrawParam::default());
+
             // Draw lane markings
-            canvas.set_draw_color(Color::RGB(255, 255, 255)); // White lane markings
-            // Horizontal lane markings
-            canvas.fill_rect(sdl2::rect::Rect::new(0, 395, 350, 5))?; // Left side
-            canvas.fill_rect(sdl2::rect::Rect::new(450, 395, 350, 5))?; // Right side
-            // Vertical lane markings
-            canvas.fill_rect(sdl2::rect::Rect::new(395, 0, 5, 350))?; // Top
-            canvas.fill_rect(sdl2::rect::Rect::new(395, 450, 5, 350))?; // Bottom
-            
-            // Draw intersection details
-            canvas.set_draw_color(Color::RGB(200, 200, 200)); // Lighter markings in intersection
-            canvas.draw_rect(sdl2::rect::Rect::new(350, 350, 100, 100))?; // Intersection border
-            
-            // Draw direction indicators
-            canvas.set_draw_color(Color::RGB(150, 150, 150));
-            // North-South arrows
-            canvas.draw_line(sdl2::rect::Point::new(395, 50), sdl2::rect::Point::new(395, 350))?;
-            canvas.draw_line(sdl2::rect::Point::new(395, 450), sdl2::rect::Point::new(395, 750))?;
-            // East-West arrows
-            canvas.draw_line(sdl2::rect::Point::new(50, 395), sdl2::rect::Point::new(350, 395))?;
-            canvas.draw_line(sdl2::rect::Point::new(450, 395), sdl2::rect::Point::new(750, 395))?;
+            let mut builder = MeshBuilder::new();
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(0.0, 395.0, 350.0, 5.0), Color::WHITE)?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(450.0, 395.0, 350.0, 5.0), Color::WHITE)?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(395.0, 0.0, 5.0, 350.0), Color::WHITE)?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(395.0, 450.0, 5.0, 350.0), Color::WHITE)?;
+            builder.rectangle(graphics::DrawMode::stroke(1.0), Rect::new(350.0, 350.0, 100.0, 100.0), Color::from_rgb(200, 200, 200))?;
+            let marking_mesh_data = builder.build();
+            let marking_mesh = graphics::Mesh::from_data(ctx, marking_mesh_data);
+            canvas.draw(&marking_mesh, DrawParam::default());
+
+            // Draw direction indicators (simplified)
+            let mut builder = MeshBuilder::new();
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(395.0 - 2.5, 50.0, 5.0, 300.0), Color::from_rgb(150, 150, 150))?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(395.0 - 2.5, 450.0, 5.0, 300.0), Color::from_rgb(150, 150, 150))?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(50.0, 395.0 - 2.5, 300.0, 5.0), Color::from_rgb(150, 150, 150))?;
+            builder.rectangle(graphics::DrawMode::fill(), Rect::new(450.0, 395.0 - 2.5, 300.0, 5.0), Color::from_rgb(150, 150, 150))?;
+            let indicator_mesh_data = builder.build();
+            let indicator_mesh = graphics::Mesh::from_data(ctx, indicator_mesh_data);
+            canvas.draw(&indicator_mesh, DrawParam::default());
 
             // Draw intersection overlay if enabled
             if self.show_intersection_overlay {
-                canvas.set_draw_color(Color::RGB(255, 0, 0));
-                canvas.draw_rect(sdl2::rect::Rect::new(self.intersection_bounds.0, self.intersection_bounds.1, self.intersection_bounds.2, self.intersection_bounds.3))?;
+                let mut builder = MeshBuilder::new();
+                builder.rectangle(graphics::DrawMode::stroke(2.0), Rect::new(self.intersection_bounds.0, self.intersection_bounds.1, self.intersection_bounds.2, self.intersection_bounds.3), Color::RED)?;
+                let overlay_mesh_data = builder.build();
+                let overlay_mesh = graphics::Mesh::from_data(ctx, overlay_mesh_data);
+                canvas.draw(&overlay_mesh, DrawParam::default());
             }
         }
 
         Ok(())
     }
 
-    pub fn render_grid(&self, canvas: &mut Canvas<Window>) -> Result<(), String> {
+    pub fn render_grid(&self, ctx: &mut Context, canvas: &mut graphics::Canvas) -> Result<(), ggez::GameError> {
         if !self.show_grid {
             return Ok(());
         }
 
-        canvas.set_draw_color(Color::RGBA(100, 100, 100, 100)); // Semi-transparent grid
-        for x in (0..=800).step_by(50) {
-            canvas.draw_line(sdl2::rect::Point::new(x, 0), sdl2::rect::Point::new(x, 800))?;
+        let mut mesh_builder = MeshBuilder::new();
+        for x in (0..800).step_by(50) {
+            mesh_builder.line(&[[x as f32, 0.0], [x as f32, 800.0]], 1.0, Color::from_rgba(100, 100, 100, 100))?;
         }
-        for y in (0..=800).step_by(50) {
-            canvas.draw_line(sdl2::rect::Point::new(0, y), sdl2::rect::Point::new(800, y))?;
+        for y in (0..800).step_by(50) {
+            mesh_builder.line(&[[0.0, y as f32], [800.0, y as f32]], 1.0, Color::from_rgba(100, 100, 100, 100))?;
         }
-        
+        let grid_mesh_data = mesh_builder.build();
+        let grid_mesh = graphics::Mesh::from_data(ctx, grid_mesh_data);
+        canvas.draw(&grid_mesh, DrawParam::default());
+
         Ok(())
     }
 
-    pub fn render_hitboxes(&self, canvas: &mut Canvas<Window>, vehicles: &[super::types::Vehicle]) -> Result<(), String> {
+    pub fn render_hitboxes(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, vehicles: &[super::types::Vehicle]) -> Result<(), ggez::GameError> {
         if !self.show_hitboxes {
             return Ok(());
         }
 
-        canvas.set_draw_color(Color::RGBA(255, 0, 0, 100)); // Semi-transparent red hitboxes
-        
+        let mut mesh_builder = MeshBuilder::new();
         for vehicle in vehicles {
-            let hitbox = sdl2::rect::Rect::new(
-                vehicle.position.x - (vehicle.safety_distance as i32 / 2),
-                vehicle.position.y - (vehicle.safety_distance as i32 / 2),
-                vehicle.safety_distance as u32,
-                vehicle.safety_distance as u32,
+            let hitbox = Rect::new(
+                vehicle.position.x - (vehicle.safety_distance as f32 / 2.0),
+                vehicle.position.y - (vehicle.safety_distance as f32 / 2.0),
+                vehicle.safety_distance as f32,
+                vehicle.safety_distance as f32,
             );
-            canvas.draw_rect(hitbox)?;
+            mesh_builder.rectangle(graphics::DrawMode::stroke(2.0), hitbox, Color::from_rgba(255, 0, 0, 100))?;
         }
-        
+        let hitbox_mesh_data = mesh_builder.build();
+        let hitbox_mesh = graphics::Mesh::from_data(ctx, hitbox_mesh_data);
+        canvas.draw(&hitbox_mesh, DrawParam::default());
+
         Ok(())
     }
-
-
 }
