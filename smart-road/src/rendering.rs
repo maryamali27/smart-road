@@ -108,4 +108,34 @@ impl Renderer {
 
         Ok(())
     }
+
+    #[allow(dead_code)]
+    pub fn render_paths(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, vehicles: &[super::types::Vehicle]) -> Result<(), ggez::GameError> {
+        let mut mesh_builder = MeshBuilder::new();
+        for vehicle in vehicles {
+            let waypoints = &vehicle.path.waypoints;
+            if waypoints.len() > 1 {
+                for i in 0..waypoints.len() - 1 {
+                    let start = [waypoints[i].x, waypoints[i].y];
+                    let end = [waypoints[i + 1].x, waypoints[i + 1].y];
+                    mesh_builder.line(&[start, end], 2.0, Color::from_rgba(0, 255, 0, 150))?;
+                }
+            }
+        }
+        let path_mesh_data = mesh_builder.build();
+        let path_mesh = graphics::Mesh::from_data(ctx, path_mesh_data);
+        canvas.draw(&path_mesh, DrawParam::default());
+
+        Ok(())
+    }
+
+    pub fn render_debug_info(&self, _ctx: &mut Context, canvas: &mut graphics::Canvas, vehicles: &[super::types::Vehicle]) -> Result<(), ggez::GameError> {
+        for vehicle in vehicles {
+            let speed_text = format!("{:.1}", vehicle.speed_controller.get_speed());
+            let text = graphics::Text::new(&speed_text);
+            let text_pos = ggez::glam::Vec2::new(vehicle.position.x + 10.0, vehicle.position.y - 10.0);
+            canvas.draw(&text, DrawParam::default().dest(text_pos).color(Color::BLACK));
+        }
+        Ok(())
+    }
 }

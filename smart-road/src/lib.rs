@@ -6,5 +6,6 @@ pub mod rendering;
 pub mod statistics;
 pub mod collision;
 pub mod path;
+pub mod pathfinding;
 pub mod types;
 pub mod intersection;

@@ -1,5 +1,6 @@
 use ggez::glam::Vec2;
 use crate::path::Path;
+use std::collections::HashSet;
 
 pub const NUMBER_OF_LANES: usize = 3;
 
@@ -16,6 +17,42 @@ pub enum Route {
     Right,
     Straight,
     Left,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct Hitbox {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub rotation: f32,
+}
+
+#[allow(dead_code)]
+impl Hitbox {
+    pub fn new(x: f32, y: f32, width: f32, height: f32, rotation: f32) -> Self {
+        Hitbox { x, y, width, height, rotation }
+    }
+
+    pub fn overlaps(&self, other: &Hitbox) -> bool {
+        let half_w1 = self.width / 2.0;
+        let half_h1 = self.height / 2.0;
+        let half_w2 = other.width / 2.0;
+        let half_h2 = other.height / 2.0;
+
+        let left1 = self.x - half_w1;
+        let right1 = self.x + half_w1;
+        let top1 = self.y - half_h1;
+        let bottom1 = self.y + half_h1;
+
+        let left2 = other.x - half_w2;
+        let right2 = other.x + half_w2;
+        let top2 = other.y - half_h2;
+        let bottom2 = other.y + half_h2;
+
+        !(right1 <= left2 || right2 <= left1 || bottom1 <= top2 || bottom2 <= top1)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +97,7 @@ impl SpeedController {
         }
     }
 
+    #[allow(dead_code)]
     pub fn emergency_stop(&mut self) {
         self.current_speed = 0.0;
         self.target_speed = 0.0;
@@ -87,6 +125,7 @@ pub struct Vehicle {
     #[allow(dead_code)]
     pub entry_point: Vec2, // Point where vehicle enters intersection
     pub ai_controller: Option<crate::ai::AICarController>, // AI controller for autonomous driving
+    pub priority: u32, // Higher number means higher priority
 }
 
 impl Vehicle {
@@ -94,6 +133,13 @@ impl Vehicle {
         let path = Path::new(direction, route, lane);
         let position = Self::get_start_position_with_lane(direction, lane);
         let speed_controller = SpeedController::new(30.0, 150.0, 20.0, 50.0); // Normal: 100-150, Yielding: 30-70
+
+        // Assign priority: Right turns have higher priority, then straight, then left
+        let priority = match route {
+            Route::Right => 3,
+            Route::Straight => 2,
+            Route::Left => 1,
+        };
 
         Vehicle {
             id,
@@ -110,29 +156,31 @@ impl Vehicle {
             distance_traveled: 0.0,
             entry_point: position, // Initially set to start, will be updated when entering intersection
             ai_controller: None, // Initialize without AI controller
+            priority,
         }
     }
 
     pub fn get_start_position_with_lane(direction: Direction, lane: usize) -> Vec2 {
+        let lane_offsets = [-30.0, 0.0, 30.0];
+        let lane_offset = if lane < 3 { lane_offsets[lane] } else { 0.0 };
+
         let base_pos = match direction {
-            Direction::North => Vec2::new(385.0, -30.0),
-            Direction::South => Vec2::new(385.0, 730.0),
-            Direction::East => Vec2::new(730.0, 385.0),
-            Direction::West => Vec2::new(-30.0, 385.0),
+            Direction::North => Vec2::new(300.0, -30.0), // Left vertical road
+            Direction::South => Vec2::new(500.0, 730.0), // Right vertical road
+            Direction::East => Vec2::new(730.0, 300.0), // Top horizontal road
+            Direction::West => Vec2::new(-30.0, 500.0), // Bottom horizontal road
         };
-        let offset = match direction {
+
+        match direction {
             Direction::North | Direction::South => {
                 // Horizontal lanes: offset x
-                let lane_offset = (lane as f32 - 1.0) * 60.0; // lane 0: -60, 1:0, 2:60
                 Vec2::new(base_pos.x + lane_offset, base_pos.y)
             }
             Direction::East | Direction::West => {
                 // Vertical lanes: offset y
-                let lane_offset = (lane as f32 - 1.0) * 60.0;
                 Vec2::new(base_pos.x, base_pos.y + lane_offset)
             }
-        };
-        offset
+        }
     }
 
 
@@ -165,5 +213,54 @@ impl Vehicle {
 
         // The path is already set in new(), but we can refine it here if needed
         // For now, use the existing path logic
+    }
+
+    #[allow(dead_code)]
+    pub fn update_path_to(&mut self, target: (i32, i32), map: &Map) {
+        let start = (self.position.x as i32, self.position.y as i32);
+        if let Some(path) = crate::path::find_path(start, target, map) {
+            let waypoints = crate::path::waypoints_to_vec2(path);
+            self.path = Path::from_waypoints(waypoints);
+            self.path.current_index = 0;
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct Map {
+    pub walkable_positions: HashSet<(i32, i32)>,
+    pub width: i32,
+    pub height: i32,
+}
+
+#[allow(dead_code)]
+impl Map {
+    pub fn new(width: i32, height: i32) -> Self {
+        let mut walkable_positions = HashSet::new();
+
+        // Define roads and intersection as walkable
+        // Horizontal roads
+        for x in 0..width {
+            for y in 325..=475 { // Around intersection
+                walkable_positions.insert((x, y));
+            }
+        }
+        // Vertical roads
+        for y in 0..height {
+            for x in 325..=475 {
+                walkable_positions.insert((x, y));
+            }
+        }
+
+        Map {
+            walkable_positions,
+            width,
+            height,
+        }
+    }
+
+    pub fn is_walkable(&self, pos: (i32, i32)) -> bool {
+        pos.0 >= 0 && pos.0 < self.width && pos.1 >= 0 && pos.1 < self.height && self.walkable_positions.contains(&pos)
     }
 }

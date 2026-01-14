@@ -183,6 +183,7 @@ impl ggez::event::EventHandler for Game {
         // Render everything
         self.renderer.render_background(ctx, &mut canvas, Some(&self.road_texture))?;
         self.car_manager.render_vehicles(ctx, &mut canvas, Some(&self.vehicle_texture))?;
+        self.renderer.render_debug_info(ctx, &mut canvas, &self.car_manager.vehicles)?;
         self.renderer.render_grid(ctx, &mut canvas)?;
         self.renderer.render_hitboxes(ctx, &mut canvas, &self.car_manager.vehicles)?;
 

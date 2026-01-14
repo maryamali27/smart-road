@@ -33,20 +33,18 @@ impl PhysicsEngine {
         // Update speed controller
         vehicle.speed_controller.update(dt);
 
-        // Calculate direction vector based on current route target
+        // Simplified path following as per description
         if let Some(target) = vehicle.path.get_current_waypoint() {
-            let current = vehicle.position;
-
-            let dx = target.x - current.x;
-            let dy = target.y - current.y;
+            let dx = target.x - vehicle.position.x;
+            let dy = target.y - vehicle.position.y;
             let distance = (dx * dx + dy * dy).sqrt();
 
-            if distance > 0.0 {
-                let move_distance = vehicle.speed_controller.get_speed() * dt;
-                let move_ratio = (move_distance / distance).min(1.0);
-
-                vehicle.position.x += dx * move_ratio;
-                vehicle.position.y += dy * move_ratio;
+            if distance > 1.0 {  // If not at target
+                let speed = vehicle.speed_controller.get_speed();
+                vehicle.position.x += (dx / distance) * speed * dt;
+                vehicle.position.y += (dy / distance) * speed * dt;
+            } else {
+                vehicle.path.advance();
             }
         }
     }
@@ -66,60 +64,149 @@ impl PhysicsEngine {
         if self.is_in_intersection(vehicle.position) {
             return true;
         }
-        // Smart intersection: allow entry only if no vehicle is currently in the intersection
+
+        // Check for vehicles already in intersection blocking entry
         for v in vehicles {
+            if v.id == vehicle.id { continue; }
             if self.is_in_intersection(v.position) {
-                return false;
+                // Check if their paths conflict
+                if self.paths_conflict(vehicle, v) {
+                    // Use priority and TTC to decide
+                    let ttc = self.calculate_ttc(vehicle, v);
+                    if ttc < 2.0 { // If collision imminent
+                        if vehicle.priority <= v.priority {
+                            return false; // Lower priority yields
+                        }
+                    }
+                }
             }
         }
+
+        // First-come, first-served: check if higher priority or earlier arrival
+        for v in vehicles {
+            if v.id == vehicle.id { continue; }
+            if self.is_at_intersection_entry(v) {
+                if vehicle.priority < v.priority || (vehicle.priority == v.priority && vehicle.start_time > v.start_time) {
+                    return false;
+                }
+            }
+        }
+
         true
+    }
+
+    fn paths_conflict(&self, vehicle1: &Vehicle, vehicle2: &Vehicle) -> bool {
+        // Simple check: if both are moving through similar areas
+        // For simplicity, check if directions conflict
+        use crate::types::Direction;
+        use crate::types::Route;
+        match (vehicle1.direction, vehicle1.route, vehicle2.direction, vehicle2.route) {
+            // Conflicting turns
+            (Direction::North, Route::Left, Direction::East, Route::Straight) |
+            (Direction::East, Route::Straight, Direction::North, Route::Left) => true,
+            // Add more conflict rules as needed
+            _ => false,
+        }
+    }
+
+    fn is_at_intersection_entry(&self, vehicle: &Vehicle) -> bool {
+        use crate::types::Direction;
+        match vehicle.direction {
+            Direction::North => vehicle.position.y >= 340.0 && vehicle.position.y <= 350.0,
+            Direction::South => vehicle.position.y <= 420.0 && vehicle.position.y >= 410.0,
+            Direction::East => vehicle.position.x <= 420.0 && vehicle.position.x >= 410.0,
+            Direction::West => vehicle.position.x >= 340.0 && vehicle.position.x <= 350.0,
+        }
     }
 
     pub fn enforce_safety_distance(&self, vehicles: &mut [Vehicle]) {
         for i in 0..vehicles.len() {
-            for j in (i + 1)..vehicles.len() {
-                let distance = Self::calculate_distance(vehicles[i].position, vehicles[j].position);
-                let safety_distance = vehicles[i].safety_distance;
-
-                if distance <= safety_distance && vehicles[i].speed_controller.get_speed() > 0.0 && vehicles[j].speed_controller.get_speed() > 0.0 {
-                    // Determine which vehicle should yield based on intersection entry time
-                    let in_intersection = self.is_in_intersection(vehicles[i].position) || self.is_in_intersection(vehicles[j].position);
-                    let should_yield_i = Self::should_vehicle_yield(&vehicles[i], &vehicles[j], in_intersection);
-                    let should_yield_j = Self::should_vehicle_yield(&vehicles[j], &vehicles[i], in_intersection);
-
-                    if should_yield_i {
-                        vehicles[i].speed_controller.yield_speed();
-                    } else {
-                        vehicles[i].speed_controller.emergency_stop();
-                    }
-
-                    if should_yield_j {
-                        vehicles[j].speed_controller.yield_speed();
-                    } else {
-                        vehicles[j].speed_controller.emergency_stop();
-                    }
-                }
+            if let Some(emergency) = self.check_emergency_braking(&vehicles[i], vehicles) {
+                vehicles[emergency].speed_controller.yield_speed();
             }
         }
     }
 
-    fn should_vehicle_yield(vehicle: &Vehicle, other: &Vehicle, _in_intersection: bool) -> bool {
-        // Yield based on direction priority: North-South have priority over East-West
-        match (vehicle.direction, other.direction) {
-            // North-South have priority over East-West
-            (crate::types::Direction::North | crate::types::Direction::South,
-             crate::types::Direction::East | crate::types::Direction::West) => false, // Don't yield
-            (crate::types::Direction::East | crate::types::Direction::West,
-             crate::types::Direction::North | crate::types::Direction::South) => true, // Yield
-            _ => {
-                // Same priority directions, yield based on entry time into intersection
-                if let (Some(t1), Some(t2)) = (vehicle.entered_intersection_time, other.entered_intersection_time) {
-                    t1 > t2 // Later entry yields
-                } else {
-                    // If neither entered, yield based on id (arbitrary)
-                    vehicle.id > other.id
+    pub fn check_emergency_braking(&self, vehicle: &Vehicle, other_cars: &[Vehicle]) -> Option<usize> {
+        for (j, other) in other_cars.iter().enumerate() {
+            if vehicle.id == other.id { continue; }
+
+            let time_to_collision = self.calculate_ttc(vehicle, other);
+            if time_to_collision < vehicle.safety_distance / vehicle.speed_controller.get_speed().max(0.1) {
+                return Some(j);
+            }
+        }
+        None
+    }
+
+    pub fn calculate_ttc(&self, vehicle1: &Vehicle, vehicle2: &Vehicle) -> f32 {
+        let relative_speed = (vehicle1.speed_controller.get_speed() - vehicle2.speed_controller.get_speed()).abs();
+        if relative_speed < 0.1 {
+            return f32::INFINITY; // No collision if speeds are similar
+        }
+
+        let distance = Self::calculate_distance(vehicle1.position, vehicle2.position);
+        distance / relative_speed
+    }
+
+    #[allow(dead_code)]
+    pub fn predict_future_position(&self, vehicle: &Vehicle, time_ahead: f32) -> ggez::glam::Vec2 {
+        let speed = vehicle.speed_controller.get_speed();
+        let direction = self.get_direction_vector(vehicle);
+        vehicle.position + direction * speed * time_ahead
+    }
+
+    #[allow(dead_code)]
+    fn get_direction_vector(&self, vehicle: &Vehicle) -> ggez::glam::Vec2 {
+        if let Some(target) = vehicle.path.get_current_waypoint() {
+            let dx = target.x - vehicle.position.x;
+            let dy = target.y - vehicle.position.y;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 0.0 {
+                ggez::glam::Vec2::new(dx / dist, dy / dist)
+            } else {
+                ggez::glam::Vec2::ZERO
+            }
+        } else {
+            ggez::glam::Vec2::ZERO
+        }
+    }
+
+    pub fn detect_and_resolve_deadlock(&self, vehicles: &mut [Vehicle]) {
+        // Identify stopped vehicles
+        let stopped_vehicles: Vec<usize> = vehicles.iter().enumerate()
+            .filter(|(_, v)| v.speed_controller.get_speed() < 0.1)
+            .map(|(i, _)| i)
+            .collect();
+
+        if stopped_vehicles.len() >= 2 {
+            // Check if they are in a deadlock (all stopped and close to each other)
+            let mut in_deadlock = true;
+            for &i in &stopped_vehicles {
+                for &j in &stopped_vehicles {
+                    if i != j {
+                        let dist = Self::calculate_distance(vehicles[i].position, vehicles[j].position);
+                        if dist > 200.0 { // If any pair is far, not a deadlock
+                            in_deadlock = false;
+                        }
+                    }
                 }
+            }
+
+            if in_deadlock {
+                // Select the vehicle with highest priority to proceed
+                let mut highest_priority_idx = stopped_vehicles[0];
+                for &idx in &stopped_vehicles {
+                    if vehicles[idx].priority > vehicles[highest_priority_idx].priority {
+                        highest_priority_idx = idx;
+                    }
+                }
+
+                // Allow it to proceed
+                vehicles[highest_priority_idx].speed_controller.set_target_speed(100.0);
             }
         }
     }
+
+
 }

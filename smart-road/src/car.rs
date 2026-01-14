@@ -63,11 +63,8 @@ impl CarManager {
             }
         }
 
-        let route = match rand::thread_rng().gen_range(0..3) {
-            0 => crate::types::Route::Right,
-            1 => crate::types::Route::Straight,
-            _ => crate::types::Route::Left,
-        };
+        // Assign route based on lane: each lane has fixed route
+        let route = Self::get_route_for_lane(direction, lane);
 
         let mut vehicle = Vehicle::new(self.next_id, direction, route, lane, spawn_time);
 
@@ -99,6 +96,9 @@ impl CarManager {
 
         // First, detect potential conflicts and adjust velocities
         self.physics_engine.enforce_safety_distance(&mut self.vehicles);
+
+        // Detect and resolve deadlocks
+        self.physics_engine.detect_and_resolve_deadlock(&mut self.vehicles);
 
         // Collect vehicle positions for AI sensor data (to avoid borrowing issues)
         let vehicle_positions: Vec<(ggez::glam::Vec2, f32)> = self.vehicles.iter()
@@ -210,6 +210,36 @@ impl CarManager {
             }
         }
         Ok(())
+    }
+
+    fn get_route_for_lane(direction: Direction, lane: usize) -> crate::types::Route {
+        use crate::types::{Direction, Route};
+        match direction {
+            Direction::North => match lane {
+                0 => Route::Right,   // left lane: r (right turn)
+                1 => Route::Straight, // center: s
+                2 => Route::Left,    // right lane: l (left turn)
+                _ => Route::Straight,
+            },
+            Direction::South => match lane {
+                0 => Route::Left,    // left lane: l (left turn)
+                1 => Route::Straight, // center: s
+                2 => Route::Right,   // right lane: r (right turn)
+                _ => Route::Straight,
+            },
+            Direction::East => match lane {
+                0 => Route::Right,   // top lane: r (right turn)
+                1 => Route::Straight, // middle: s
+                2 => Route::Left,    // bottom lane: l (left turn)
+                _ => Route::Straight,
+            },
+            Direction::West => match lane {
+                0 => Route::Left,    // top lane: l (left turn)
+                1 => Route::Straight, // middle: s
+                2 => Route::Right,   // bottom lane: r (right turn)
+                _ => Route::Straight,
+            },
+        }
     }
 
     pub fn get_active_vehicles(&self) -> usize {
