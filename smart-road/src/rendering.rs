@@ -74,10 +74,11 @@ impl Renderer {
         }
 
         let mut mesh_builder = MeshBuilder::new();
-        for x in (0..800).step_by(50) {
+        // Grid with no offset - standard 50px spacing
+        for x in (0..=800).step_by(50) {
             mesh_builder.line(&[[x as f32, 0.0], [x as f32, 800.0]], 1.0, Color::from_rgba(100, 100, 100, 100))?;
         }
-        for y in (0..800).step_by(50) {
+        for y in (0..=800).step_by(50) {
             mesh_builder.line(&[[0.0, y as f32], [800.0, y as f32]], 1.0, Color::from_rgba(100, 100, 100, 100))?;
         }
         let grid_mesh_data = mesh_builder.build();

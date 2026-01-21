@@ -55,6 +55,24 @@ impl Hitbox {
     }
 }
 
+/// Speed levels for AVs - the smart intersection can control velocity using these 3 levels
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SpeedLevel {
+    Slow,    // 50 units/s - for yielding, approaching intersection
+    Medium,  // 100 units/s - normal cruising speed
+    Fast,    // 150 units/s - maximum speed when road is clear
+}
+
+impl SpeedLevel {
+    pub fn to_speed(&self) -> f32 {
+        match self {
+            SpeedLevel::Slow => 50.0,
+            SpeedLevel::Medium => 100.0,
+            SpeedLevel::Fast => 150.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SpeedController {
     pub current_speed: f32,
@@ -63,33 +81,59 @@ pub struct SpeedController {
     pub braking_power: f32,
     pub min_speed: f32,
     pub max_speed: f32,
+    pub current_level: SpeedLevel,
 }
 
 impl SpeedController {
     pub fn new(min_speed: f32, max_speed: f32, acceleration: f32, braking_power: f32) -> Self {
         SpeedController {
-            current_speed: min_speed,
-            target_speed: min_speed,
+            current_speed: SpeedLevel::Medium.to_speed(), // Start at medium speed
+            target_speed: SpeedLevel::Medium.to_speed(),
             acceleration,
             braking_power,
             min_speed,
             max_speed,
+            current_level: SpeedLevel::Medium,
         }
     }
 
+    /// Set target speed directly (clamped to min/max)
     pub fn set_target_speed(&mut self, speed: f32) {
-        self.target_speed = speed.clamp(self.min_speed, self.max_speed);
+        self.target_speed = speed.clamp(0.0, self.max_speed);
+        // Update level based on speed
+        if speed <= SpeedLevel::Slow.to_speed() {
+            self.current_level = SpeedLevel::Slow;
+        } else if speed <= SpeedLevel::Medium.to_speed() {
+            self.current_level = SpeedLevel::Medium;
+        } else {
+            self.current_level = SpeedLevel::Fast;
+        }
+    }
+
+    /// Set speed using one of the 3 predefined levels
+    #[allow(dead_code)]
+    pub fn set_speed_level(&mut self, level: SpeedLevel) {
+        self.current_level = level;
+        self.target_speed = level.to_speed();
     }
 
     pub fn get_speed(&self) -> f32 {
         self.current_speed
     }
 
+    #[allow(dead_code)]
+    pub fn get_level(&self) -> SpeedLevel {
+        self.current_level
+    }
+
+    /// Update speed based on physics: velocity changes over time via acceleration/braking
     pub fn update(&mut self, dt: f32) {
         if (self.target_speed - self.current_speed).abs() > 0.01 {
             if self.target_speed > self.current_speed {
+                // Accelerating: v = v0 + a*t
                 self.current_speed = (self.current_speed + self.acceleration * dt).min(self.target_speed);
             } else {
+                // Braking: v = v0 - b*t
                 self.current_speed = (self.current_speed - self.braking_power * dt).max(self.target_speed);
             }
         } else {
@@ -97,14 +141,18 @@ impl SpeedController {
         }
     }
 
+    /// Emergency stop - immediate halt
     #[allow(dead_code)]
     pub fn emergency_stop(&mut self) {
         self.current_speed = 0.0;
         self.target_speed = 0.0;
+        self.current_level = SpeedLevel::Slow;
     }
 
+    /// Yield - slow down to minimum safe speed
     pub fn yield_speed(&mut self) {
-        self.target_speed = self.min_speed;
+        self.target_speed = SpeedLevel::Slow.to_speed();
+        self.current_level = SpeedLevel::Slow;
     }
 }
 
@@ -124,7 +172,6 @@ pub struct Vehicle {
     pub distance_traveled: f32,
     #[allow(dead_code)]
     pub entry_point: Vec2, // Point where vehicle enters intersection
-    pub ai_controller: Option<crate::ai::AICarController>, // AI controller for autonomous driving
     pub priority: u32, // Higher number means higher priority
 }
 
@@ -147,7 +194,7 @@ impl Vehicle {
             speed_controller,
             direction,
             route,
-            size: (30, 20),
+            size: (45, 30),
             start_time,
             end_time: None,
             path,
@@ -155,7 +202,6 @@ impl Vehicle {
             entered_intersection_time: None,
             distance_traveled: 0.0,
             entry_point: position, // Initially set to start, will be updated when entering intersection
-            ai_controller: None, // Initialize without AI controller
             priority,
         }
     }
@@ -203,6 +249,64 @@ impl Vehicle {
         }
     }
 
+    /// Check if vehicle is approaching the intersection (before the entry point)
+    /// Returns true if vehicle is heading toward intersection but hasn't reached entry yet
+    pub fn is_approaching_intersection(&self) -> bool {
+        // Must be on waypoint index 1 (heading to turn/exit point, not yet there)
+        // AND must not be at or past the intersection entry
+        if self.path.current_index != 1 {
+            return false;
+        }
+
+        // Check position based on spawn direction - are we before the intersection?
+        match self.direction {
+            Direction::North => self.position.y < 340.0,  // Haven't reached entry yet
+            Direction::South => self.position.y > 420.0,  // Haven't reached entry yet
+            Direction::East => self.position.x > 420.0,   // Haven't reached entry yet
+            Direction::West => self.position.x < 340.0,   // Haven't reached entry yet
+        }
+    }
+
+    /// Get distance to intersection entry point
+    pub fn distance_to_intersection(&self) -> f32 {
+        match self.direction {
+            Direction::North => (340.0 - self.position.y).max(0.0),
+            Direction::South => (self.position.y - 420.0).max(0.0),
+            Direction::East => (self.position.x - 420.0).max(0.0),
+            Direction::West => (340.0 - self.position.x).max(0.0),
+        }
+    }
+
+    /// Check if vehicle has exited the intersection and is on exit road
+    pub fn has_exited_intersection(&self) -> bool {
+        // For turns: waypoint index becomes 2 after reaching turn point
+        // For straight: waypoint index stays at 1 but position is past intersection
+        // Check if outside intersection AND past the intersection area
+        if self.is_in_intersection() {
+            return false;
+        }
+
+        // Check if we're on the exit side based on original direction
+        match self.direction {
+            Direction::North => {
+                // Was going down (increasing Y), exited if Y > 450 OR turned
+                self.position.y > 450.0 || self.path.current_index >= 2
+            },
+            Direction::South => {
+                // Was going up (decreasing Y), exited if Y < 350 OR turned
+                self.position.y < 350.0 || self.path.current_index >= 2
+            },
+            Direction::East => {
+                // Was going left (decreasing X), exited if X < 350 OR turned
+                self.position.x < 350.0 || self.path.current_index >= 2
+            },
+            Direction::West => {
+                // Was going right (increasing X), exited if X > 450 OR turned
+                self.position.x > 450.0 || self.path.current_index >= 2
+            },
+        }
+    }
+
     // AI-based path planning
     #[allow(dead_code)]
     pub fn plan_path(&mut self) {
@@ -223,6 +327,25 @@ impl Vehicle {
             self.path = Path::from_waypoints(waypoints);
             self.path.current_index = 0;
         }
+    }
+
+    /// Get the time the vehicle took to cross the intersection
+    /// Returns None if the vehicle hasn't completed yet
+    pub fn get_crossing_time(&self) -> Option<f64> {
+        match (self.entered_intersection_time, self.end_time) {
+            (Some(entry), Some(exit)) => Some(exit - entry),
+            _ => None,
+        }
+    }
+
+    /// Get the distance traveled by this vehicle
+    pub fn get_distance(&self) -> f32 {
+        self.distance_traveled
+    }
+
+    /// Get the current velocity of this vehicle
+    pub fn get_velocity(&self) -> f32 {
+        self.speed_controller.get_speed()
     }
 }
 

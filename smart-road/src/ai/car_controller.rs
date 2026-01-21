@@ -54,6 +54,10 @@ impl AICarController {
 
         for (pos, speed) in vehicle_positions {
             let distance = (vehicle.position - *pos).length();
+            // Skip if distance is very small (this is likely the vehicle itself)
+            if distance < 1.0 {
+                continue;
+            }
             if distance < nearest_distance {
                 nearest_distance = distance;
                 nearest_relative_speed = speed - vehicle.speed_controller.get_speed();

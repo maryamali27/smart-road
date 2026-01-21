@@ -44,149 +44,149 @@ impl Path {
     }
 
     fn calculate_waypoints(direction: Direction, route: Route, lane: usize) -> Vec<Vec2> {
-        // Define intersection center and boundaries
-        let intersection_center = Vec2::new(400.0, 400.0);
+        // Define boundaries
         let far_left = -50.0;
         let far_right = 850.0;
         let far_top = -50.0;
         let far_bottom = 850.0;
 
-        // INCOMING road positions (where cars spawn FROM):
-        // - North incoming: left vertical road (x ≈ 300), cars go DOWN
-        // - South incoming: right vertical road (x ≈ 500), cars go UP
-        // - East incoming: top horizontal road (y ≈ 300), cars go LEFT
-        // - West incoming: bottom horizontal road (y ≈ 500), cars go RIGHT
+        // Road positions:
+        // - Left vertical road (incoming from North, outgoing to South): x ≈ 270-330
+        // - Right vertical road (incoming from South, outgoing to North): x ≈ 470-530
+        // - Top horizontal road (incoming from East, outgoing to West): y ≈ 270-330
+        // - Bottom horizontal road (incoming from West, outgoing to East): y ≈ 470-530
 
-        // OUTGOING road positions (where cars EXIT TO):
-        // - To go up (exit north): use RIGHT vertical road (x ≈ 500)
-        // - To go down (exit south): use LEFT vertical road (x ≈ 300)
-        // - To go left (exit west): use TOP horizontal road (y ≈ 300)
-        // - To go right (exit east): use BOTTOM horizontal road (y ≈ 500)
-
-        // Lane offsets from road center (3 lanes per direction)
+        // Lane offsets: lane 0 = -30, lane 1 = 0, lane 2 = +30
         let lane_offsets = [-30.0, 0.0, 30.0];
         let lane_offset = if lane < 3 { lane_offsets[lane] } else { 0.0 };
 
-        // Curve control points for smooth turns
-        let curve_distance = 50.0;
-
         match direction {
-            // From North: cars enter on LEFT vertical road (x=300), going DOWN
+            // From North: cars enter on LEFT vertical road (x=300), going DOWN (y increasing)
             Direction::North => {
                 let start_x = 300.0 + lane_offset;
                 match route {
                     Route::Right => {
                         // Right turn -> exit West on TOP horizontal road (y=300), going LEFT
-                        let start = Vec2::new(start_x, far_top);
-                        let curve1 = Vec2::new(start_x, intersection_center.y - curve_distance);
-                        let curve2 = Vec2::new(intersection_center.x - curve_distance, 300.0 - lane_offset);
-                        let end = Vec2::new(far_left, 300.0 - lane_offset);
-                        vec![start, curve1, curve2, end]
+                        // Turn at y=300 (early, at the top road level)
+                        let exit_y = 300.0 - lane_offset;
+                        vec![
+                            Vec2::new(start_x, far_top),           // Start
+                            Vec2::new(start_x, exit_y),            // Go down to turn point
+                            Vec2::new(far_left, exit_y),           // Exit west
+                        ]
                     },
                     Route::Straight => {
-                        // Straight -> exit South on LEFT vertical road (x=300), going DOWN
-                        let start = Vec2::new(start_x, far_top);
-                        let curve1 = Vec2::new(start_x, intersection_center.y);
-                        let end = Vec2::new(start_x, far_bottom);
-                        vec![start, curve1, end]
+                        // Straight -> continue on same x, exit South
+                        vec![
+                            Vec2::new(start_x, far_top),           // Start
+                            Vec2::new(start_x, far_bottom),        // Exit south
+                        ]
                     },
                     Route::Left => {
                         // Left turn -> exit East on BOTTOM horizontal road (y=500), going RIGHT
-                        let start = Vec2::new(start_x, far_top);
-                        let curve1 = Vec2::new(start_x, intersection_center.y - curve_distance);
-                        let curve2 = Vec2::new(intersection_center.x + curve_distance, 500.0 + lane_offset);
-                        let end = Vec2::new(far_right, 500.0 + lane_offset);
-                        vec![start, curve1, curve2, end]
+                        // Turn at y=500 (late, at the bottom road level)
+                        let exit_y = 500.0 + lane_offset;
+                        vec![
+                            Vec2::new(start_x, far_top),           // Start
+                            Vec2::new(start_x, exit_y),            // Go down to turn point
+                            Vec2::new(far_right, exit_y),          // Exit east
+                        ]
                     }
                 }
             },
 
-            // From South: cars enter on RIGHT vertical road (x=500), going UP
+            // From South: cars enter on RIGHT vertical road (x=500), going UP (y decreasing)
             Direction::South => {
                 let start_x = 500.0 + lane_offset;
                 match route {
                     Route::Left => {
                         // Left turn -> exit West on TOP horizontal road (y=300), going LEFT
-                        let start = Vec2::new(start_x, far_bottom);
-                        let curve1 = Vec2::new(start_x, intersection_center.y + curve_distance);
-                        let curve2 = Vec2::new(intersection_center.x - curve_distance, 300.0 - lane_offset);
-                        let end = Vec2::new(far_left, 300.0 - lane_offset);
-                        vec![start, curve1, curve2, end]
+                        let exit_y = 300.0 - lane_offset;
+                        vec![
+                            Vec2::new(start_x, far_bottom),        // Start
+                            Vec2::new(start_x, exit_y),            // Go up to turn point
+                            Vec2::new(far_left, exit_y),           // Exit west
+                        ]
                     },
                     Route::Straight => {
-                        // Straight -> exit North on RIGHT vertical road (x=500), going UP
-                        let start = Vec2::new(start_x, far_bottom);
-                        let curve1 = Vec2::new(start_x, intersection_center.y);
-                        let end = Vec2::new(start_x, far_top);
-                        vec![start, curve1, end]
+                        // Straight -> continue on same x, exit North
+                        vec![
+                            Vec2::new(start_x, far_bottom),        // Start
+                            Vec2::new(start_x, far_top),           // Exit north
+                        ]
                     },
                     Route::Right => {
                         // Right turn -> exit East on BOTTOM horizontal road (y=500), going RIGHT
-                        let start = Vec2::new(start_x, far_bottom);
-                        let curve1 = Vec2::new(start_x, intersection_center.y + curve_distance);
-                        let curve2 = Vec2::new(intersection_center.x + curve_distance, 500.0 + lane_offset);
-                        let end = Vec2::new(far_right, 500.0 + lane_offset);
-                        vec![start, curve1, curve2, end]
+                        let exit_y = 500.0 + lane_offset;
+                        vec![
+                            Vec2::new(start_x, far_bottom),        // Start
+                            Vec2::new(start_x, exit_y),            // Go up to turn point
+                            Vec2::new(far_right, exit_y),          // Exit east
+                        ]
                     }
                 }
             },
 
-            // From West: cars enter on BOTTOM horizontal road (y=500), going RIGHT
+            // From West: cars enter on BOTTOM horizontal road (y=500), going RIGHT (x increasing)
             Direction::West => {
                 let start_y = 500.0 + lane_offset;
                 match route {
                     Route::Left => {
                         // Left turn -> exit North on RIGHT vertical road (x=500), going UP
-                        let start = Vec2::new(far_left, start_y);
-                        let curve1 = Vec2::new(intersection_center.x - curve_distance, start_y);
-                        let curve2 = Vec2::new(500.0 + lane_offset, intersection_center.y - curve_distance);
-                        let end = Vec2::new(500.0 + lane_offset, far_top);
-                        vec![start, curve1, curve2, end]
+                        let exit_x = 500.0 + lane_offset;
+                        vec![
+                            Vec2::new(far_left, start_y),          // Start
+                            Vec2::new(exit_x, start_y),            // Go right to turn point
+                            Vec2::new(exit_x, far_top),            // Exit north
+                        ]
                     },
                     Route::Straight => {
-                        // Straight -> exit East on BOTTOM horizontal road (y=500), going RIGHT
-                        let start = Vec2::new(far_left, start_y);
-                        let curve1 = Vec2::new(intersection_center.x, start_y);
-                        let end = Vec2::new(far_right, start_y);
-                        vec![start, curve1, end]
+                        // Straight -> continue on same y, exit East
+                        vec![
+                            Vec2::new(far_left, start_y),          // Start
+                            Vec2::new(far_right, start_y),         // Exit east
+                        ]
                     },
                     Route::Right => {
                         // Right turn -> exit South on LEFT vertical road (x=300), going DOWN
-                        let start = Vec2::new(far_left, start_y);
-                        let curve1 = Vec2::new(intersection_center.x - curve_distance, start_y);
-                        let curve2 = Vec2::new(300.0 - lane_offset, intersection_center.y + curve_distance);
-                        let end = Vec2::new(300.0 - lane_offset, far_bottom);
-                        vec![start, curve1, curve2, end]
+                        let exit_x = 300.0 - lane_offset;
+                        vec![
+                            Vec2::new(far_left, start_y),          // Start
+                            Vec2::new(exit_x, start_y),            // Go right to turn point
+                            Vec2::new(exit_x, far_bottom),         // Exit south
+                        ]
                     }
                 }
             },
 
-            // From East: cars enter on TOP horizontal road (y=300), going LEFT
+            // From East: cars enter on TOP horizontal road (y=300), going LEFT (x decreasing)
             Direction::East => {
                 let start_y = 300.0 + lane_offset;
                 match route {
                     Route::Right => {
                         // Right turn -> exit North on RIGHT vertical road (x=500), going UP
-                        let start = Vec2::new(far_right, start_y);
-                        let curve1 = Vec2::new(intersection_center.x + curve_distance, start_y);
-                        let curve2 = Vec2::new(500.0 + lane_offset, intersection_center.y - curve_distance);
-                        let end = Vec2::new(500.0 + lane_offset, far_top);
-                        vec![start, curve1, curve2, end]
+                        let exit_x = 500.0 + lane_offset;
+                        vec![
+                            Vec2::new(far_right, start_y),         // Start
+                            Vec2::new(exit_x, start_y),            // Go left to turn point
+                            Vec2::new(exit_x, far_top),            // Exit north
+                        ]
                     },
                     Route::Straight => {
-                        // Straight -> exit West on TOP horizontal road (y=300), going LEFT
-                        let start = Vec2::new(far_right, start_y);
-                        let curve1 = Vec2::new(intersection_center.x, start_y);
-                        let end = Vec2::new(far_left, start_y);
-                        vec![start, curve1, end]
+                        // Straight -> continue on same y, exit West
+                        vec![
+                            Vec2::new(far_right, start_y),         // Start
+                            Vec2::new(far_left, start_y),          // Exit west
+                        ]
                     },
                     Route::Left => {
                         // Left turn -> exit South on LEFT vertical road (x=300), going DOWN
-                        let start = Vec2::new(far_right, start_y);
-                        let curve1 = Vec2::new(intersection_center.x + curve_distance, start_y);
-                        let curve2 = Vec2::new(300.0 - lane_offset, intersection_center.y + curve_distance);
-                        let end = Vec2::new(300.0 - lane_offset, far_bottom);
-                        vec![start, curve1, curve2, end]
+                        let exit_x = 300.0 - lane_offset;
+                        vec![
+                            Vec2::new(far_right, start_y),         // Start
+                            Vec2::new(exit_x, start_y),            // Go left to turn point
+                            Vec2::new(exit_x, far_bottom),         // Exit south
+                        ]
                     }
                 }
             }

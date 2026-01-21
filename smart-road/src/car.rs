@@ -5,7 +5,6 @@ use crate::statistics::StatisticsManager;
 use ggez::graphics::{self, DrawParam, Color, MeshBuilder, Rect};
 use ggez::Context;
 use ggez::mint;
-use rand::Rng;
 
 pub struct CarManager {
     pub vehicles: Vec<Vehicle>,
@@ -68,11 +67,6 @@ impl CarManager {
 
         let mut vehicle = Vehicle::new(self.next_id, direction, route, lane, spawn_time);
 
-        // Randomly assign AI controller (50% chance)
-        if rand::thread_rng().gen_bool(0.5) {
-            vehicle.ai_controller = Some(crate::ai::AICarController::new());
-        }
-
         // Set initial target speed (default 100.0 units per second)
         let initial_speed = 100.0;
         vehicle.speed_controller.set_target_speed(initial_speed);
@@ -86,24 +80,45 @@ impl CarManager {
     }
 
     pub fn update_vehicles(&mut self, current_time: f64, dt: f32, stats: &mut StatisticsManager) {
-        // Check intersection entry safety
+        // Check intersection entry safety and approach behavior
         let vehicles_clone = self.vehicles.clone();
         for vehicle in &mut self.vehicles {
-            if vehicle.is_at_intersection_entry() && !self.physics_engine.can_enter_intersection(vehicle, &vehicles_clone) {
-                vehicle.speed_controller.set_target_speed(0.0);
+            if vehicle.has_exited_intersection() {
+                // Exited intersection - accelerate to fast speed to clear the road
+                vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Fast.to_speed());
+            } else if vehicle.is_at_intersection_entry() {
+                // At the entry point - check if we can enter
+                if !self.physics_engine.can_enter_intersection(vehicle, &vehicles_clone) {
+                    // Slow down but don't stop completely - allow creeping
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Slow.to_speed() * 0.5); // 25 speed
+                } else {
+                    // Can enter - proceed at medium speed
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
+                }
+            } else if vehicle.is_approaching_intersection() {
+                // Approaching intersection - slow down gradually based on distance
+                let distance = vehicle.distance_to_intersection();
+                if distance < 50.0 {
+                    // Very close - slow speed
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Slow.to_speed());
+                } else if distance < 100.0 {
+                    // Getting close - medium speed
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
+                }
+                // If farther than 100 units, let them go at current speed (handled by CarController)
+            } else if vehicle.is_in_intersection() {
+                // Inside intersection - maintain medium speed to clear quickly
+                if vehicle.speed_controller.get_speed() < crate::types::SpeedLevel::Medium.to_speed() {
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
+                }
+            } else if vehicle.speed_controller.get_speed() < 30.0 {
+                // Vehicle is moving too slowly and not near intersection - resume movement
+                vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
             }
         }
 
-        // First, detect potential conflicts and adjust velocities
-        self.physics_engine.enforce_safety_distance(&mut self.vehicles);
-
-        // Detect and resolve deadlocks
+        // Detect and resolve deadlocks (handles multiple stopped vehicles)
         self.physics_engine.detect_and_resolve_deadlock(&mut self.vehicles);
-
-        // Collect vehicle positions for AI sensor data (to avoid borrowing issues)
-        let vehicle_positions: Vec<(ggez::glam::Vec2, f32)> = self.vehicles.iter()
-            .map(|v| (v.position, v.speed_controller.get_speed()))
-            .collect();
 
         // Update each vehicle's position and state
         for i in 0..self.vehicles.len() {
@@ -115,28 +130,17 @@ impl CarManager {
                 self.vehicles[i].entered_intersection_time = Some(current_time);
             }
 
-            // Update position using physics (with AI if available)
-            self.physics_engine.update_position(&mut self.vehicles[i], dt, &vehicle_positions);
+            // Update position using physics
+            self.physics_engine.update_position(&mut self.vehicles[i], dt);
 
             // Update distance traveled
             self.vehicles[i].distance_traveled += self.vehicles[i].speed_controller.get_speed() * dt;
 
-            // Check if vehicle has reached its target point
-            if let Some(target_point) = self.vehicles[i].path.get_current_waypoint() {
-                let distance_to_target = PhysicsEngine::calculate_distance(
-                    self.vehicles[i].position,
-                    target_point
-                );
-
-                if distance_to_target < 2.0 {
-                    self.vehicles[i].path.advance();
-
-                    // Mark completion when vehicle exits the simulation area
-                    if self.vehicles[i].path.is_complete() {
-                        if self.vehicles[i].end_time.is_none() {
-                            self.vehicles[i].end_time = Some(current_time);
-                        }
-                    }
+            // Check if vehicle has completed its journey
+            // Note: Waypoint advancement is handled in physics.rs to avoid double-advancement
+            if self.vehicles[i].path.is_complete() {
+                if self.vehicles[i].end_time.is_none() {
+                    self.vehicles[i].end_time = Some(current_time);
                 }
             }
         }

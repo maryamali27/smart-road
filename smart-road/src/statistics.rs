@@ -57,21 +57,30 @@ impl StatisticsManager {
 
     pub fn update_stats(&mut self, vehicles: &[Vehicle], current_time: f64, active_count: usize) {
         self.total_simulation_time = current_time;
-        
+
         // Track peak congestion
         if active_count > self.stats.peak_congestion {
             self.stats.peak_congestion = active_count;
         }
-        
+
         // Record active vehicle count over time
         self.active_vehicles_count.push((current_time, active_count));
-        
+
         // Update individual vehicle statistics
         for vehicle in vehicles {
-            // Track velocity statistics
+            // Track velocity statistics (only for moving vehicles)
             let speed = vehicle.speed_controller.get_speed();
             self.stats.max_velocity = self.stats.max_velocity.max(speed);
-            self.stats.min_velocity = self.stats.min_velocity.min(speed);
+
+            // For min_velocity: initialize properly on first measurement
+            // and only count speeds > 0 to avoid counting stopped vehicles
+            if speed > 0.1 {
+                if self.stats.min_velocity == f32::MAX {
+                    self.stats.min_velocity = speed;
+                } else {
+                    self.stats.min_velocity = self.stats.min_velocity.min(speed);
+                }
+            }
         }
     }
 
@@ -91,21 +100,54 @@ impl StatisticsManager {
 
     pub fn update_completed_stats(&mut self, _current_time: f64) {
         for vehicle in &self.completed_vehicles {
-            let time_taken = vehicle.end_time.unwrap() - vehicle.start_time;
+            // Calculate time from when vehicle entered intersection (detected by smart system)
+            // until it exited. If entered_intersection_time is None, use start_time as fallback.
+            let entry_time = vehicle.entered_intersection_time.unwrap_or(vehicle.start_time);
+            let exit_time = vehicle.end_time.unwrap();
+            let time_taken = exit_time - entry_time;
+
+            // Update max/min times
             self.stats.max_time = self.stats.max_time.max(time_taken);
-            self.stats.min_time = self.stats.min_time.min(time_taken);
+
+            // For min_time: if this is the first vehicle, set min_time to this value
+            // Otherwise, take the minimum
+            if self.stats.total_vehicles_processed == 0 {
+                self.stats.min_time = time_taken;
+            } else {
+                self.stats.min_time = self.stats.min_time.min(time_taken);
+            }
+
             self.stats.total_vehicles_processed += 1;
+
+            // Update running average
             self.stats.average_time = ((self.stats.average_time * (self.stats.total_vehicles_processed - 1) as f64) + time_taken) / self.stats.total_vehicles_processed as f64;
         }
         self.completed_vehicles.clear();
     }
 
     pub fn generate_final_report(&self) -> String {
-        let route_summary = self.stats.route_distribution.iter()
-            .map(|(route, count)| format!("{:?}: {}", route, count))
-            .collect::<Vec<_>>()
-            .join(", ");
-        
+        let route_summary = if self.stats.route_distribution.is_empty() {
+            "None".to_string()
+        } else {
+            self.stats.route_distribution.iter()
+                .map(|(route, count)| format!("{:?}: {}", route, count))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+
+        // Handle edge cases for min values when no data
+        let min_time = if self.stats.total_vehicles_processed == 0 {
+            0.0
+        } else {
+            self.stats.min_time
+        };
+
+        let min_velocity = if self.stats.min_velocity == f32::MAX {
+            0.0
+        } else {
+            self.stats.min_velocity
+        };
+
         format!(
             "=== SMART INTERSECTION SIMULATION - FINAL REPORT ===\n\
              \nTRAFFIC STATISTICS:\n\
@@ -123,16 +165,15 @@ impl StatisticsManager {
              • Close calls: {}\n\
              • Safety success rate: {:.2}%\n\
              \nPERFORMANCE STATISTICS:\n\
-             • Maximum velocity achieved: {:.2} m/s\n\
-             • Minimum velocity reached: {:.2} m/s\n\
-             • Average velocity maintained: {:.2} m/s\n\
+             • Maximum velocity achieved: {:.2}\n\
+             • Minimum velocity reached: {:.2}\n\
              \n=== SIMULATION COMPLETED SUCCESSFULLY ===",
             self.stats.total_vehicles_processed,
             self.stats.total_vehicles_processed,
             self.stats.peak_congestion,
             route_summary,
             self.stats.max_time,
-            self.stats.min_time,
+            min_time,
             self.stats.average_time,
             self.total_simulation_time,
             self.collision_history.len(),
@@ -143,8 +184,7 @@ impl StatisticsManager {
                 100.0
             },
             self.stats.max_velocity,
-            self.stats.min_velocity,
-            (self.stats.max_velocity + self.stats.min_velocity) / 2.0
+            min_velocity,
         )
     }
 }

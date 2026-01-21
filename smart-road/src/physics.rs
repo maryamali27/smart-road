@@ -12,24 +12,7 @@ impl PhysicsEngine {
         }
     }
 
-    pub fn update_position(&mut self, vehicle: &mut Vehicle, dt: f32, vehicle_positions: &[(ggez::glam::Vec2, f32)]) {
-        // Check if vehicle has AI controller
-        if let Some(ai_controller) = &vehicle.ai_controller {
-            // Use AI to decide actions
-            let sensor_data = ai_controller.get_sensor_data(vehicle, vehicle_positions);
-            let (throttle, _steering) = ai_controller.decide_action(&sensor_data);
-
-            // Apply AI decisions
-            if throttle > 0.0 {
-                vehicle.speed_controller.set_target_speed(vehicle.speed_controller.get_speed() + throttle * 20.0);
-            } else {
-                vehicle.speed_controller.set_target_speed(vehicle.speed_controller.get_speed() + throttle * 50.0);
-            }
-
-            // For now, steering is not used (vehicles follow predefined paths)
-            // Could be extended to adjust path based on steering
-        }
-
+    pub fn update_position(&mut self, vehicle: &mut Vehicle, dt: f32) {
         // Update speed controller
         vehicle.speed_controller.update(dt);
 
@@ -61,32 +44,37 @@ impl PhysicsEngine {
     }
 
     pub fn can_enter_intersection(&self, vehicle: &Vehicle, vehicles: &[Vehicle]) -> bool {
+        // Already in intersection - always allow
         if self.is_in_intersection(vehicle.position) {
             return true;
         }
 
-        // Check for vehicles already in intersection blocking entry
+        // Check for vehicles already in intersection with conflicting paths
         for v in vehicles {
             if v.id == vehicle.id { continue; }
             if self.is_in_intersection(v.position) {
                 // Check if their paths conflict
                 if self.paths_conflict(vehicle, v) {
-                    // Use priority and TTC to decide
-                    let ttc = self.calculate_ttc(vehicle, v);
-                    if ttc < 2.0 { // If collision imminent
-                        if vehicle.priority <= v.priority {
-                            return false; // Lower priority yields
-                        }
-                    }
+                    // Vehicle in intersection has priority - wait for it to clear
+                    return false;
                 }
             }
         }
 
-        // First-come, first-served: check if higher priority or earlier arrival
+        // Check for vehicles at entry with conflicting paths only
+        // Don't block if paths don't conflict (parallel directions can enter together)
         for v in vehicles {
             if v.id == vehicle.id { continue; }
-            if self.is_at_intersection_entry(v) {
-                if vehicle.priority < v.priority || (vehicle.priority == v.priority && vehicle.start_time > v.start_time) {
+
+            // Skip vehicles that are already moving through (not waiting at entry)
+            if v.speed_controller.get_speed() > 20.0 {
+                continue;
+            }
+
+            if self.is_at_intersection_entry(v) && self.paths_conflict(vehicle, v) {
+                // Both waiting at entry with conflicting paths - use priority/time
+                if vehicle.priority < v.priority ||
+                   (vehicle.priority == v.priority && vehicle.start_time > v.start_time) {
                     return false;
                 }
             }
@@ -96,17 +84,36 @@ impl PhysicsEngine {
     }
 
     fn paths_conflict(&self, vehicle1: &Vehicle, vehicle2: &Vehicle) -> bool {
-        // Simple check: if both are moving through similar areas
-        // For simplicity, check if directions conflict
         use crate::types::Direction;
         use crate::types::Route;
-        match (vehicle1.direction, vehicle1.route, vehicle2.direction, vehicle2.route) {
-            // Conflicting turns
-            (Direction::North, Route::Left, Direction::East, Route::Straight) |
-            (Direction::East, Route::Straight, Direction::North, Route::Left) => true,
-            // Add more conflict rules as needed
-            _ => false,
+
+        // Same direction vehicles never conflict (they're in same lane flow)
+        if vehicle1.direction == vehicle2.direction {
+            return false;
         }
+
+        // Opposite directions
+        let are_opposite = matches!(
+            (vehicle1.direction, vehicle2.direction),
+            (Direction::North, Direction::South) |
+            (Direction::South, Direction::North) |
+            (Direction::East, Direction::West) |
+            (Direction::West, Direction::East)
+        );
+
+        if are_opposite {
+            // Opposite directions only conflict if one is turning left
+            return vehicle1.route == Route::Left || vehicle2.route == Route::Left;
+        }
+
+        // Perpendicular directions - check specific conflicts
+        // Right turns never conflict with perpendicular traffic
+        if vehicle1.route == Route::Right || vehicle2.route == Route::Right {
+            return false;
+        }
+
+        // Straight or left turns from perpendicular directions can conflict
+        true
     }
 
     fn is_at_intersection_entry(&self, vehicle: &Vehicle) -> bool {

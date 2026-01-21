@@ -10,7 +10,6 @@ mod collision;
 mod types;
 mod path;
 mod intersection;
-mod ai;
 mod car_controller;
 
 use car::CarManager;
@@ -18,7 +17,6 @@ use rendering::Renderer;
 use statistics::StatisticsManager;
 use types::{Direction, Vehicle};
 use intersection::IntersectionManager;
-use ai::{RLIntersectionManager, State, Action};
 use car_controller::CarController;
 
 struct Game {
@@ -26,16 +24,10 @@ struct Game {
     renderer: Renderer,
     stats_manager: StatisticsManager,
     intersection_manager: IntersectionManager,
-    rl_manager: RLIntersectionManager,
     car_controller: CarController,
-    random_spawning: bool,
-    last_spawn_time: std::time::Instant,
     vehicle_texture: graphics::Image,
     road_texture: graphics::Image,
     start_time: f64,
-    last_state: Option<State>,
-    last_action: Option<Action>,
-    last_action_time: f64,
 }
 
 impl Game {
@@ -56,7 +48,6 @@ impl Game {
         let renderer = Renderer::new();
         let stats_manager = StatisticsManager::new();
         let intersection_manager = IntersectionManager::new();
-        let rl_manager = RLIntersectionManager::new();
         let car_controller = CarController::new();
         
         let start_time = SystemTime::now()
@@ -66,8 +57,11 @@ impl Game {
 
         println!("Smart Intersection Simulation Started!");
         println!("Controls:");
-        println!("  Arrow Keys: Spawn vehicles from specific directions");
-        println!("  R: Toggle random vehicle spawning");
+        println!("  Arrow Up: Spawn vehicle from South (going North)");
+        println!("  Arrow Down: Spawn vehicle from North (going South)");
+        println!("  Arrow Right: Spawn vehicle from West (going East)");
+        println!("  Arrow Left: Spawn vehicle from East (going West)");
+        println!("  R: Spawn random vehicle");
         println!("  G: Toggle grid display");
         println!("  H: Toggle hitbox display");
         println!("  ESC: Exit and show statistics");
@@ -77,16 +71,10 @@ impl Game {
             renderer,
             stats_manager,
             intersection_manager,
-            rl_manager,
             car_controller,
-            random_spawning: false,
-            last_spawn_time: std::time::Instant::now(),
             vehicle_texture,
             road_texture,
             start_time,
-            last_state: None,
-            last_action: None,
-            last_action_time: 0.0,
         })
     }
 }
@@ -96,38 +84,7 @@ impl ggez::event::EventHandler for Game {
         let current_time = self.get_time();
         let dt = ctx.time.delta().as_secs_f32();
 
-        // AI Decision Making (update every second to reduce terminal spam)
-        if (current_time.fract() * 1000.0) as i32 % 1000 == 0 {
-            let state = State::observe(&self.car_manager.vehicles, (350, 350, 100, 100));
-            let action = self.rl_manager.decide_action(&state);
-
-            // Apply AI action
-            match &action {
-                Action::SetGreen(dir, duration) => {
-                    // Placeholder: in real implementation would control traffic lights
-                    println!("AI: Setting green for {:?} for {}s", dir, duration);
-                }
-                Action::AdjustSpeed(car_id, new_speed) => {
-                    if let Some(vehicle) = self.car_manager.vehicles.iter_mut().find(|v| v.id == *car_id) {
-                        vehicle.speed_controller.set_target_speed(*new_speed);
-                    }
-                }
-                _ => {} // Handle other actions
-            }
-
-            // Update model if we have previous state
-            if let (Some(last_state), Some(last_action)) = (&self.last_state, &self.last_action) {
-                let reward = self.rl_manager.calculate_reward(last_state, &state, last_action);
-                self.rl_manager.update_model(last_state, last_action, reward, &state);
-                println!("RL Training on batch...");
-            }
-
-            self.last_state = Some(state);
-            self.last_action = Some(action);
-            self.last_action_time = current_time;
-        }
-
-        // AI velocity control
+        // Velocity control - adjust speed based on nearby vehicles
         for i in 0..self.car_manager.vehicles.len() {
             let (before, rest) = self.car_manager.vehicles.split_at_mut(i);
             let (current, after) = rest.split_at_mut(1);
@@ -137,14 +94,6 @@ impl ggez::event::EventHandler for Game {
                     .collect();
                 self.car_controller.update_velocity(vehicle, &nearby);
             }
-        }
-
-        // Random spawning
-        if self.random_spawning && self.last_spawn_time.elapsed().as_millis() > 333 {
-            let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
-            let dir = directions[rand::random::<usize>() % directions.len()];
-            self.car_manager.spawn_vehicle(dir, current_time, &mut self.stats_manager, &mut self.intersection_manager);
-            self.last_spawn_time = std::time::Instant::now();
         }
 
         // Update vehicles with physics
@@ -199,13 +148,26 @@ impl ggez::event::EventHandler for Game {
                 // Display final statistics
                 println!("\n{}", self.stats_manager.generate_final_report());
 
+                // Handle edge cases for display
+                let min_velocity = if self.stats_manager.stats.min_velocity == f32::MAX {
+                    0.0
+                } else {
+                    self.stats_manager.stats.min_velocity
+                };
+
+                let min_time = if self.stats_manager.stats.total_vehicles_processed == 0 {
+                    0.0
+                } else {
+                    self.stats_manager.stats.min_time
+                };
+
                 // Show final statistics window (simulated with console output)
                 println!("\n=== FINAL STATISTICS WINDOW ===");
                 println!("Max vehicles passed: {}", self.stats_manager.stats.total_vehicles_processed);
                 println!("Max velocity: {:.2}", self.stats_manager.stats.max_velocity);
-                println!("Min velocity: {:.2}", self.stats_manager.stats.min_velocity);
+                println!("Min velocity: {:.2}", min_velocity);
                 println!("Max time: {:.2}s", self.stats_manager.stats.max_time);
-                println!("Min time: {:.2}s", self.stats_manager.stats.min_time);
+                println!("Min time: {:.2}s", min_time);
                 println!("Close calls: {}", self.stats_manager.stats.close_calls);
                 println!("===============================");
 
@@ -224,7 +186,10 @@ impl ggez::event::EventHandler for Game {
                 self.car_manager.spawn_vehicle(Direction::East, current_time, &mut self.stats_manager, &mut self.intersection_manager);
             },
             Some(KeyCode::R) => {
-                self.random_spawning = !self.random_spawning;
+                // Spawn a random vehicle from a random direction
+                let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
+                let dir = directions[rand::random::<usize>() % directions.len()];
+                self.car_manager.spawn_vehicle(dir, current_time, &mut self.stats_manager, &mut self.intersection_manager);
             },
             Some(KeyCode::G) => {
                 self.renderer.show_grid = !self.renderer.show_grid;
