@@ -89,8 +89,8 @@ impl CarManager {
             } else if vehicle.is_at_intersection_entry() {
                 // At the entry point - check if we can enter
                 if !self.physics_engine.can_enter_intersection(vehicle, &vehicles_clone) {
-                    // Slow down but don't stop completely - allow creeping
-                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Slow.to_speed() * 0.5); // 25 speed
+                    // Cannot enter - slow down significantly to wait
+                    vehicle.speed_controller.set_target_speed(10.0);
                 } else {
                     // Can enter - proceed at medium speed
                     vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
@@ -107,9 +107,10 @@ impl CarManager {
                 }
                 // If farther than 100 units, let them go at current speed (handled by CarController)
             } else if vehicle.is_in_intersection() {
-                // Inside intersection - maintain medium speed to clear quickly
-                if vehicle.speed_controller.get_speed() < crate::types::SpeedLevel::Medium.to_speed() {
-                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Medium.to_speed());
+                // Inside intersection - only boost if nearly stopped (prevents stalling)
+                // Don't override if CarController set low speed for safety (5-15 range)
+                if vehicle.speed_controller.get_speed() < 3.0 {
+                    vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Slow.to_speed());
                 }
             } else if vehicle.speed_controller.get_speed() < 30.0 {
                 // Vehicle is moving too slowly and not near intersection - resume movement

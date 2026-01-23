@@ -106,13 +106,13 @@ impl PhysicsEngine {
             return vehicle1.route == Route::Left || vehicle2.route == Route::Left;
         }
 
-        // Perpendicular directions - check specific conflicts
-        // Right turns never conflict with perpendicular traffic
-        if vehicle1.route == Route::Right || vehicle2.route == Route::Right {
+        // Perpendicular directions - most combinations can conflict in the intersection
+        // Only safe: both turning right (they exit in different directions without crossing)
+        if vehicle1.route == Route::Right && vehicle2.route == Route::Right {
             return false;
         }
 
-        // Straight or left turns from perpendicular directions can conflict
+        // All other perpendicular combinations can potentially conflict
         true
     }
 
