@@ -1,4 +1,5 @@
 use ggez::*;
+use ggez::graphics::{self, Color, DrawParam, Rect, Text, TextFragment, PxScale};
 use ggez::input::keyboard::KeyCode;
 use std::time::SystemTime;
 
@@ -9,25 +10,23 @@ mod statistics;
 mod collision;
 mod types;
 mod path;
-mod intersection;
 mod car_controller;
 
 use car::CarManager;
 use rendering::Renderer;
 use statistics::StatisticsManager;
 use types::{Direction, Vehicle};
-use intersection::IntersectionManager;
 use car_controller::CarController;
 
 struct Game {
     car_manager: CarManager,
     renderer: Renderer,
     stats_manager: StatisticsManager,
-    intersection_manager: IntersectionManager,
     car_controller: CarController,
     vehicle_texture: graphics::Image,
     road_texture: graphics::Image,
     start_time: f64,
+    show_stats_overlay: bool,
 }
 
 impl Game {
@@ -47,9 +46,8 @@ impl Game {
         let car_manager = CarManager::new();
         let renderer = Renderer::new();
         let stats_manager = StatisticsManager::new();
-        let intersection_manager = IntersectionManager::new();
         let car_controller = CarController::new();
-        
+
         let start_time = SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("Time went backwards")
@@ -64,28 +62,102 @@ impl Game {
         println!("  R: Spawn random vehicle");
         println!("  G: Toggle grid display");
         println!("  H: Toggle hitbox display");
-        println!("  ESC: Exit and show statistics");
+        println!("  ESC: Show statistics / Exit");
 
         Ok(Game {
             car_manager,
             renderer,
             stats_manager,
-            intersection_manager,
             car_controller,
             vehicle_texture,
             road_texture,
             start_time,
+            show_stats_overlay: false,
         })
+    }
+
+    fn render_stats_overlay(&self, ctx: &mut Context, canvas: &mut graphics::Canvas) -> GameResult {
+        // Draw semi-transparent dark overlay (blur effect simulation)
+        let overlay = graphics::Mesh::new_rectangle(
+            ctx,
+            graphics::DrawMode::fill(),
+            Rect::new(0.0, 0.0, 800.0, 800.0),
+            Color::from_rgba(0, 0, 0, 200),
+        )?;
+        canvas.draw(&overlay, DrawParam::default());
+
+        // Calculate statistics values
+        let min_velocity = if self.stats_manager.stats.min_velocity == f32::MAX {
+            0.0
+        } else {
+            self.stats_manager.stats.min_velocity
+        };
+
+        let min_time = if self.stats_manager.stats.total_vehicles_processed == 0 {
+            0.0
+        } else {
+            self.stats_manager.stats.min_time
+        };
+
+        // Create title
+        let title = Text::new(TextFragment {
+            text: "FINAL STATISTICS".to_string(),
+            color: Some(Color::WHITE),
+            scale: Some(PxScale::from(32.0)),
+            ..Default::default()
+        });
+        canvas.draw(&title, DrawParam::default().dest([280.0, 150.0]));
+
+        // Create stats text
+        let stats_lines = vec![
+            format!("Vehicles Passed: {}", self.stats_manager.stats.total_vehicles_processed),
+            format!(""),
+            format!("Max Velocity: {:.2}", self.stats_manager.stats.max_velocity),
+            format!("Min Velocity: {:.2}", min_velocity),
+            format!(""),
+            format!("Max Time: {:.2}s", self.stats_manager.stats.max_time),
+            format!("Min Time: {:.2}s", min_time),
+            format!(""),
+            format!("Close Calls: {}", self.stats_manager.stats.close_calls),
+            format!("Collisions: {}", self.stats_manager.stats.collision_count),
+        ];
+
+        let mut y_offset = 220.0;
+        for line in stats_lines {
+            let text = Text::new(TextFragment {
+                text: line,
+                color: Some(Color::WHITE),
+                scale: Some(PxScale::from(24.0)),
+                ..Default::default()
+            });
+            canvas.draw(&text, DrawParam::default().dest([280.0, y_offset]));
+            y_offset += 35.0;
+        }
+
+        // Draw instruction at bottom
+        let instruction = Text::new(TextFragment {
+            text: "Press ESC again to exit".to_string(),
+            color: Some(Color::from_rgb(150, 150, 150)),
+            scale: Some(PxScale::from(18.0)),
+            ..Default::default()
+        });
+        canvas.draw(&instruction, DrawParam::default().dest([300.0, 650.0]));
+
+        Ok(())
     }
 }
 
 impl ggez::event::EventHandler for Game {
     fn update(&mut self, ctx: &mut Context) -> GameResult {
+        // Don't update simulation when stats overlay is shown
+        if self.show_stats_overlay {
+            return Ok(());
+        }
+
         let current_time = self.get_time();
         let dt = ctx.time.delta().as_secs_f32();
 
         // PHASE 1: Velocity control - adjust speed based on nearby vehicles FIRST
-        // This sets safety-critical speeds before any movement occurs
         for i in 0..self.car_manager.vehicles.len() {
             let (before, rest) = self.car_manager.vehicles.split_at_mut(i);
             let (current, after) = rest.split_at_mut(1);
@@ -98,24 +170,19 @@ impl ggez::event::EventHandler for Game {
         }
 
         // PHASE 2: Pre-movement collision prediction
-        // Check if any vehicle would collide after moving - if so, stop it before moving
         self.car_manager.prevent_imminent_collisions(dt);
 
-        // PHASE 3: Update vehicles with physics (movement happens here)
+        // PHASE 3: Update vehicles with physics
         self.car_manager.update_vehicles(current_time, dt, &mut self.stats_manager);
 
-        // PHASE 4: Post-movement collision detection (for logging/statistics only)
+        // PHASE 4: Post-movement collision detection
         let collisions = self.car_manager.detect_collisions();
         let close_calls = self.car_manager.detect_close_calls();
 
-        // Process collisions
         for collision in &collisions {
             self.stats_manager.add_collision(collision);
-            println!("CRITICAL ERROR: COLLISION DETECTED between vehicles {:?} at time {:.2}",
-                      collision.vehicle_ids, collision.time);
         }
 
-        // Process close calls
         for close_call in &close_calls {
             self.stats_manager.add_close_call(close_call);
         }
@@ -134,12 +201,17 @@ impl ggez::event::EventHandler for Game {
     fn draw(&mut self, ctx: &mut Context) -> GameResult {
         let mut canvas = graphics::Canvas::from_frame(ctx, graphics::Color::WHITE);
 
-        // Render everything
+        // Render the simulation
         self.renderer.render_background(ctx, &mut canvas, Some(&self.road_texture))?;
         self.car_manager.render_vehicles(ctx, &mut canvas, Some(&self.vehicle_texture))?;
         self.renderer.render_debug_info(ctx, &mut canvas, &self.car_manager.vehicles)?;
         self.renderer.render_grid(ctx, &mut canvas)?;
         self.renderer.render_hitboxes(ctx, &mut canvas, &self.car_manager.vehicles)?;
+
+        // Render stats overlay if active
+        if self.show_stats_overlay {
+            self.render_stats_overlay(ctx, &mut canvas)?;
+        }
 
         canvas.finish(ctx)?;
         Ok(())
@@ -150,58 +222,50 @@ impl ggez::event::EventHandler for Game {
 
         match input.keycode {
             Some(KeyCode::Escape) => {
-                // Display final statistics
-                println!("\n{}", self.stats_manager.generate_final_report());
-
-                // Handle edge cases for display
-                let min_velocity = if self.stats_manager.stats.min_velocity == f32::MAX {
-                    0.0
+                if self.show_stats_overlay {
+                    // Second ESC press - quit the game
+                    ctx.request_quit();
                 } else {
-                    self.stats_manager.stats.min_velocity
-                };
-
-                let min_time = if self.stats_manager.stats.total_vehicles_processed == 0 {
-                    0.0
-                } else {
-                    self.stats_manager.stats.min_time
-                };
-
-                // Show final statistics window (simulated with console output)
-                println!("\n=== FINAL STATISTICS WINDOW ===");
-                println!("Total vehicles passed: {}", self.stats_manager.stats.total_vehicles_processed);
-                println!("Max velocity: {:.2}", self.stats_manager.stats.max_velocity);
-                println!("Min velocity: {:.2}", min_velocity);
-                println!("Max time to pass (slowest): {:.2}s", self.stats_manager.stats.max_time);
-                println!("Min time to pass (fastest): {:.2}s", min_time);
-                println!("Close calls: {}", self.stats_manager.stats.close_calls);
-                println!("Collisions: {}", self.stats_manager.stats.collision_count);
-                println!("===============================");
-
-                ctx.request_quit();
+                    // First ESC press - show stats overlay
+                    self.show_stats_overlay = true;
+                }
             },
             Some(KeyCode::Up) => {
-                self.car_manager.spawn_vehicle(Direction::South, current_time, &mut self.stats_manager, &mut self.intersection_manager);
+                if !self.show_stats_overlay {
+                    self.car_manager.spawn_vehicle(Direction::South, current_time, &mut self.stats_manager);
+                }
             },
             Some(KeyCode::Down) => {
-                self.car_manager.spawn_vehicle(Direction::North, current_time, &mut self.stats_manager, &mut self.intersection_manager);
+                if !self.show_stats_overlay {
+                    self.car_manager.spawn_vehicle(Direction::North, current_time, &mut self.stats_manager);
+                }
             },
             Some(KeyCode::Right) => {
-                self.car_manager.spawn_vehicle(Direction::West, current_time, &mut self.stats_manager, &mut self.intersection_manager);
+                if !self.show_stats_overlay {
+                    self.car_manager.spawn_vehicle(Direction::West, current_time, &mut self.stats_manager);
+                }
             },
             Some(KeyCode::Left) => {
-                self.car_manager.spawn_vehicle(Direction::East, current_time, &mut self.stats_manager, &mut self.intersection_manager);
+                if !self.show_stats_overlay {
+                    self.car_manager.spawn_vehicle(Direction::East, current_time, &mut self.stats_manager);
+                }
             },
             Some(KeyCode::R) => {
-                // Spawn a random vehicle from a random direction
-                let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
-                let dir = directions[rand::random::<usize>() % directions.len()];
-                self.car_manager.spawn_vehicle(dir, current_time, &mut self.stats_manager, &mut self.intersection_manager);
+                if !self.show_stats_overlay {
+                    let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
+                    let dir = directions[rand::random::<usize>() % directions.len()];
+                    self.car_manager.spawn_vehicle(dir, current_time, &mut self.stats_manager);
+                }
             },
             Some(KeyCode::G) => {
-                self.renderer.show_grid = !self.renderer.show_grid;
+                if !self.show_stats_overlay {
+                    self.renderer.show_grid = !self.renderer.show_grid;
+                }
             },
             Some(KeyCode::H) => {
-                self.renderer.show_hitboxes = !self.renderer.show_hitboxes;
+                if !self.show_stats_overlay {
+                    self.renderer.show_hitboxes = !self.renderer.show_hitboxes;
+                }
             },
             _ => {}
         }
@@ -212,7 +276,7 @@ impl ggez::event::EventHandler for Game {
 fn main() -> GameResult {
     let cb = ggez::ContextBuilder::new("smart-road", "author")
         .add_resource_path(std::env::current_dir().unwrap().join("assets"))
-        .window_setup(conf::WindowSetup::default().title("Smart Road Intersection - Final Implementation"))
+        .window_setup(conf::WindowSetup::default().title("Smart Road Intersection"))
         .window_mode(conf::WindowMode::default().dimensions(800.0, 800.0));
 
     let (mut ctx, event_loop) = cb.build()?;

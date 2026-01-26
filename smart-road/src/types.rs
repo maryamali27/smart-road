@@ -1,6 +1,5 @@
 use ggez::glam::Vec2;
 use crate::path::Path;
-use std::collections::HashSet;
 
 pub const NUMBER_OF_LANES: usize = 3;
 
@@ -149,11 +148,6 @@ impl SpeedController {
         self.current_level = SpeedLevel::Slow;
     }
 
-    /// Yield - slow down to minimum safe speed
-    pub fn yield_speed(&mut self) {
-        self.target_speed = SpeedLevel::Slow.to_speed();
-        self.current_level = SpeedLevel::Slow;
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -307,83 +301,4 @@ impl Vehicle {
         }
     }
 
-    // AI-based path planning
-    #[allow(dead_code)]
-    pub fn plan_path(&mut self) {
-        // Update entry_point when at intersection entry
-        if self.is_at_intersection_entry() {
-            self.entry_point = self.position;
-        }
-
-        // The path is already set in new(), but we can refine it here if needed
-        // For now, use the existing path logic
-    }
-
-    #[allow(dead_code)]
-    pub fn update_path_to(&mut self, target: (i32, i32), map: &Map) {
-        let start = (self.position.x as i32, self.position.y as i32);
-        if let Some(path) = crate::path::find_path(start, target, map) {
-            let waypoints = crate::path::waypoints_to_vec2(path);
-            self.path = Path::from_waypoints(waypoints);
-            self.path.current_index = 0;
-        }
-    }
-
-    /// Get the time the vehicle took to cross the intersection
-    /// Returns None if the vehicle hasn't completed yet
-    pub fn get_crossing_time(&self) -> Option<f64> {
-        match (self.entered_intersection_time, self.end_time) {
-            (Some(entry), Some(exit)) => Some(exit - entry),
-            _ => None,
-        }
-    }
-
-    /// Get the distance traveled by this vehicle
-    pub fn get_distance(&self) -> f32 {
-        self.distance_traveled
-    }
-
-    /// Get the current velocity of this vehicle
-    pub fn get_velocity(&self) -> f32 {
-        self.speed_controller.get_speed()
-    }
-}
-
-#[derive(Debug, Clone)]
-#[allow(dead_code)]
-pub struct Map {
-    pub walkable_positions: HashSet<(i32, i32)>,
-    pub width: i32,
-    pub height: i32,
-}
-
-#[allow(dead_code)]
-impl Map {
-    pub fn new(width: i32, height: i32) -> Self {
-        let mut walkable_positions = HashSet::new();
-
-        // Define roads and intersection as walkable
-        // Horizontal roads
-        for x in 0..width {
-            for y in 325..=475 { // Around intersection
-                walkable_positions.insert((x, y));
-            }
-        }
-        // Vertical roads
-        for y in 0..height {
-            for x in 325..=475 {
-                walkable_positions.insert((x, y));
-            }
-        }
-
-        Map {
-            walkable_positions,
-            width,
-            height,
-        }
-    }
-
-    pub fn is_walkable(&self, pos: (i32, i32)) -> bool {
-        pos.0 >= 0 && pos.0 < self.width && pos.1 >= 0 && pos.1 < self.height && self.walkable_positions.contains(&pos)
-    }
 }

@@ -126,59 +126,6 @@ impl PhysicsEngine {
         }
     }
 
-    pub fn enforce_safety_distance(&self, vehicles: &mut [Vehicle]) {
-        for i in 0..vehicles.len() {
-            if let Some(emergency) = self.check_emergency_braking(&vehicles[i], vehicles) {
-                vehicles[emergency].speed_controller.yield_speed();
-            }
-        }
-    }
-
-    pub fn check_emergency_braking(&self, vehicle: &Vehicle, other_cars: &[Vehicle]) -> Option<usize> {
-        for (j, other) in other_cars.iter().enumerate() {
-            if vehicle.id == other.id { continue; }
-
-            let time_to_collision = self.calculate_ttc(vehicle, other);
-            if time_to_collision < vehicle.safety_distance / vehicle.speed_controller.get_speed().max(0.1) {
-                return Some(j);
-            }
-        }
-        None
-    }
-
-    pub fn calculate_ttc(&self, vehicle1: &Vehicle, vehicle2: &Vehicle) -> f32 {
-        let relative_speed = (vehicle1.speed_controller.get_speed() - vehicle2.speed_controller.get_speed()).abs();
-        if relative_speed < 0.1 {
-            return f32::INFINITY; // No collision if speeds are similar
-        }
-
-        let distance = Self::calculate_distance(vehicle1.position, vehicle2.position);
-        distance / relative_speed
-    }
-
-    #[allow(dead_code)]
-    pub fn predict_future_position(&self, vehicle: &Vehicle, time_ahead: f32) -> ggez::glam::Vec2 {
-        let speed = vehicle.speed_controller.get_speed();
-        let direction = self.get_direction_vector(vehicle);
-        vehicle.position + direction * speed * time_ahead
-    }
-
-    #[allow(dead_code)]
-    fn get_direction_vector(&self, vehicle: &Vehicle) -> ggez::glam::Vec2 {
-        if let Some(target) = vehicle.path.get_current_waypoint() {
-            let dx = target.x - vehicle.position.x;
-            let dy = target.y - vehicle.position.y;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist > 0.0 {
-                ggez::glam::Vec2::new(dx / dist, dy / dist)
-            } else {
-                ggez::glam::Vec2::ZERO
-            }
-        } else {
-            ggez::glam::Vec2::ZERO
-        }
-    }
-
     pub fn detect_and_resolve_deadlock(&self, vehicles: &mut [Vehicle]) {
         // Identify stopped vehicles (speed < 5.0 to catch slow-moving gridlocks too)
         let stopped_vehicles: Vec<usize> = vehicles.iter().enumerate()

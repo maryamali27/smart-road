@@ -27,7 +27,7 @@ impl CarManager {
         }
     }
 
-    pub fn spawn_vehicle(&mut self, direction: Direction, spawn_time: f64, stats: &mut StatisticsManager, intersection_manager: &mut crate::intersection::IntersectionManager) -> bool {
+    pub fn spawn_vehicle(&mut self, direction: Direction, spawn_time: f64, stats: &mut StatisticsManager) -> bool {
         // Rate limiting: New cars can only be added every 333ms
         if spawn_time - self.last_spawn_time < 0.333 {
             return false;
@@ -73,7 +73,6 @@ impl CarManager {
 
         stats.add_route(vehicle.route);
         self.vehicles.push(vehicle);
-        intersection_manager.register_vehicle(self.vehicles.last().unwrap());
         self.next_id += 1;
         self.last_spawn_time = spawn_time;
         true
