@@ -180,9 +180,9 @@ impl PhysicsEngine {
     }
 
     pub fn detect_and_resolve_deadlock(&self, vehicles: &mut [Vehicle]) {
-        // Identify stopped vehicles
+        // Identify stopped vehicles (speed < 5.0 to catch slow-moving gridlocks too)
         let stopped_vehicles: Vec<usize> = vehicles.iter().enumerate()
-            .filter(|(_, v)| v.speed_controller.get_speed() < 0.1)
+            .filter(|(_, v)| v.speed_controller.get_speed() < 5.0)
             .map(|(i, _)| i)
             .collect();
 
@@ -202,15 +202,51 @@ impl PhysicsEngine {
 
             if in_deadlock {
                 // Select the vehicle with highest priority to proceed
-                let mut highest_priority_idx = stopped_vehicles[0];
+                // If tied on priority, use earlier arrival time
+                let mut best_idx = stopped_vehicles[0];
                 for &idx in &stopped_vehicles {
-                    if vehicles[idx].priority > vehicles[highest_priority_idx].priority {
-                        highest_priority_idx = idx;
+                    let v = &vehicles[idx];
+                    let best = &vehicles[best_idx];
+                    if v.priority > best.priority ||
+                       (v.priority == best.priority && v.start_time < best.start_time) {
+                        best_idx = idx;
                     }
                 }
 
-                // Allow it to proceed
-                vehicles[highest_priority_idx].speed_controller.set_target_speed(100.0);
+                // Before allowing to proceed, check if path is actually clear
+                // of non-deadlocked vehicles that might be moving
+                let best_vehicle = &vehicles[best_idx];
+                let mut path_clear = true;
+
+                for (i, v) in vehicles.iter().enumerate() {
+                    if stopped_vehicles.contains(&i) || i == best_idx {
+                        continue; // Skip deadlocked vehicles
+                    }
+
+                    // Check if this moving vehicle is in our path
+                    let dist = Self::calculate_distance(best_vehicle.position, v.position);
+                    if dist < 80.0 {
+                        // Check if it's actually in our direction of travel
+                        if let Some(target) = best_vehicle.path.get_current_waypoint() {
+                            let dx = target.x - best_vehicle.position.x;
+                            let dy = target.y - best_vehicle.position.y;
+                            let to_other_x = v.position.x - best_vehicle.position.x;
+                            let to_other_y = v.position.y - best_vehicle.position.y;
+
+                            // Dot product to see if other vehicle is ahead
+                            let dot = dx * to_other_x + dy * to_other_y;
+                            if dot > 0.0 {
+                                path_clear = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if path_clear {
+                    // Allow the best vehicle to proceed at slow speed (not full speed)
+                    vehicles[best_idx].speed_controller.set_target_speed(50.0);
+                }
             }
         }
     }

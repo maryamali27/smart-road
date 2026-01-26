@@ -84,7 +84,8 @@ impl ggez::event::EventHandler for Game {
         let current_time = self.get_time();
         let dt = ctx.time.delta().as_secs_f32();
 
-        // Velocity control - adjust speed based on nearby vehicles
+        // PHASE 1: Velocity control - adjust speed based on nearby vehicles FIRST
+        // This sets safety-critical speeds before any movement occurs
         for i in 0..self.car_manager.vehicles.len() {
             let (before, rest) = self.car_manager.vehicles.split_at_mut(i);
             let (current, after) = rest.split_at_mut(1);
@@ -96,10 +97,14 @@ impl ggez::event::EventHandler for Game {
             }
         }
 
-        // Update vehicles with physics
+        // PHASE 2: Pre-movement collision prediction
+        // Check if any vehicle would collide after moving - if so, stop it before moving
+        self.car_manager.prevent_imminent_collisions(dt);
+
+        // PHASE 3: Update vehicles with physics (movement happens here)
         self.car_manager.update_vehicles(current_time, dt, &mut self.stats_manager);
 
-        // Check for collisions and close calls
+        // PHASE 4: Post-movement collision detection (for logging/statistics only)
         let collisions = self.car_manager.detect_collisions();
         let close_calls = self.car_manager.detect_close_calls();
 
@@ -163,12 +168,13 @@ impl ggez::event::EventHandler for Game {
 
                 // Show final statistics window (simulated with console output)
                 println!("\n=== FINAL STATISTICS WINDOW ===");
-                println!("Max vehicles passed: {}", self.stats_manager.stats.total_vehicles_processed);
+                println!("Total vehicles passed: {}", self.stats_manager.stats.total_vehicles_processed);
                 println!("Max velocity: {:.2}", self.stats_manager.stats.max_velocity);
                 println!("Min velocity: {:.2}", min_velocity);
-                println!("Max time: {:.2}s", self.stats_manager.stats.max_time);
-                println!("Min time: {:.2}s", min_time);
+                println!("Max time to pass (slowest): {:.2}s", self.stats_manager.stats.max_time);
+                println!("Min time to pass (fastest): {:.2}s", min_time);
                 println!("Close calls: {}", self.stats_manager.stats.close_calls);
+                println!("Collisions: {}", self.stats_manager.stats.collision_count);
                 println!("===============================");
 
                 ctx.request_quit();

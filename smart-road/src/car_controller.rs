@@ -15,19 +15,35 @@ impl CarController {
     }
 
     pub fn update_velocity(&self, vehicle: &mut Vehicle, nearby_vehicles: &[&Vehicle]) {
-        // EMERGENCY CHECK: If any vehicle is critically close, brake hard regardless of direction
+        // EMERGENCY CHECK: If any vehicle is critically close AND in our path, brake hard
         for other in nearby_vehicles {
             if other.id == vehicle.id {
                 continue;
             }
             let distance = PhysicsEngine::calculate_distance(vehicle.position, other.position);
-            if distance < 40.0 {
-                // Critical proximity - emergency brake
-                vehicle.speed_controller.set_target_speed(5.0);
+
+            // Check if this vehicle is actually ahead of us (not behind or beside)
+            let is_ahead = self.is_vehicle_ahead(vehicle, other);
+
+            if distance < 40.0 && is_ahead {
+                // Critical proximity ahead - emergency brake
+                vehicle.speed_controller.set_target_speed(0.0);
+                return;
+            } else if distance < 40.0 {
+                // Critical proximity but not ahead - slow down significantly
+                vehicle.speed_controller.set_target_speed(10.0);
+                return;
+            } else if distance < 60.0 && is_ahead {
+                // Very close ahead - brake hard
+                vehicle.speed_controller.set_target_speed(10.0);
                 return;
             } else if distance < 60.0 {
-                // Very close - brake significantly
-                vehicle.speed_controller.set_target_speed(15.0);
+                // Very close but not directly ahead - slow down
+                vehicle.speed_controller.set_target_speed(20.0);
+                return;
+            } else if distance < 80.0 && is_ahead {
+                // Getting close ahead - caution
+                vehicle.speed_controller.set_target_speed(30.0);
                 return;
             }
         }
@@ -153,16 +169,35 @@ impl CarController {
         let time1 = dist1 / speed1;
         let time2 = dist2 / speed2;
 
-        // If they'll arrive at similar times, collision is likely
-        // Return the minimum of the two times as urgency measure
-        let time_diff = (time1 - time2).abs();
+        // Calculate when they'll both be in the intersection zone
+        // Account for the time it takes to traverse the intersection (100 units wide)
+        let traverse_time1 = 100.0 / speed1;
+        let traverse_time2 = 100.0 / speed2;
 
-        if time_diff < 1.5 {
-            // They'll be at center around the same time - urgent!
+        // Check if their time windows in the intersection overlap
+        // v1 is in intersection from time1 to time1 + traverse_time1
+        // v2 is in intersection from time2 to time2 + traverse_time2
+        let v1_enters = time1;
+        let v1_exits = time1 + traverse_time1;
+        let v2_enters = time2;
+        let v2_exits = time2 + traverse_time2;
+
+        // Check for overlap: they overlap if one enters before the other exits
+        let overlap = v1_enters < v2_exits && v2_enters < v1_exits;
+
+        if overlap {
+            // Their times in intersection overlap - return the sooner arrival as urgency
             time1.min(time2)
         } else {
-            // One will clear before the other arrives
-            f32::MAX
+            // No overlap expected - but still return a value based on how close they'll be
+            let time_diff = (time1 - time2).abs();
+            if time_diff < 3.0 {
+                // Close enough to warrant caution
+                time1.min(time2) + time_diff
+            } else {
+                // Safely separated in time
+                f32::MAX
+            }
         }
     }
 
@@ -245,5 +280,47 @@ impl CarController {
 
     fn distance_to_vehicle(&self, vehicle: &Vehicle, other: &Vehicle) -> f32 {
         PhysicsEngine::calculate_distance(vehicle.position, other.position)
+    }
+
+    /// Check if another vehicle is ahead of us in our direction of travel
+    fn is_vehicle_ahead(&self, vehicle: &Vehicle, other: &Vehicle) -> bool {
+        // Get our direction of travel from waypoint
+        let waypoint = match vehicle.path.get_current_waypoint() {
+            Some(wp) => wp,
+            None => return false,
+        };
+
+        let dx = waypoint.x - vehicle.position.x;
+        let dy = waypoint.y - vehicle.position.y;
+
+        // Vector to other vehicle
+        let to_other_x = other.position.x - vehicle.position.x;
+        let to_other_y = other.position.y - vehicle.position.y;
+
+        // Dot product: positive means other is in front of us
+        let dot = dx * to_other_x + dy * to_other_y;
+
+        // Also check if within a cone in front of us (not just on the side)
+        // Cross product magnitude for perpendicular distance
+        let dir_len = (dx * dx + dy * dy).sqrt();
+        if dir_len < 0.1 {
+            return false; // We're at the waypoint
+        }
+
+        // Normalize direction
+        let dir_x = dx / dir_len;
+        let dir_y = dy / dir_len;
+
+        // Project other onto our direction
+        let proj = to_other_x * dir_x + to_other_y * dir_y;
+
+        // Perpendicular distance (how far off to the side)
+        let perp_dist = ((to_other_x - proj * dir_x).powi(2) +
+                         (to_other_y - proj * dir_y).powi(2)).sqrt();
+
+        // Vehicle is "ahead" if:
+        // 1. It's in front of us (positive dot product / projection)
+        // 2. It's within a reasonable lateral distance (same lane or crossing our path)
+        dot > 0.0 && proj > 0.0 && perp_dist < 50.0
     }
 }

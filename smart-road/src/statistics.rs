@@ -100,11 +100,13 @@ impl StatisticsManager {
 
     pub fn update_completed_stats(&mut self, _current_time: f64) {
         for vehicle in &self.completed_vehicles {
-            // Calculate time from when vehicle entered intersection (detected by smart system)
-            // until it exited. If entered_intersection_time is None, use start_time as fallback.
-            let entry_time = vehicle.entered_intersection_time.unwrap_or(vehicle.start_time);
+            // Calculate time from when vehicle was DETECTED by smart intersection algorithm
+            // (at spawn/registration time) until removed from canvas (journey complete).
+            // Detection time = start_time (when vehicle is spawned and registered)
+            // Exit time = end_time (when vehicle completes journey and is removed)
+            let detection_time = vehicle.start_time;
             let exit_time = vehicle.end_time.unwrap();
-            let time_taken = exit_time - entry_time;
+            let time_taken = exit_time - detection_time;
 
             // Update max/min times
             self.stats.max_time = self.stats.max_time.max(time_taken);
@@ -155,9 +157,9 @@ impl StatisticsManager {
              • Total vehicles processed: {}\n\
              • Peak congestion: {} vehicles\n\
              • Route distribution: {}\n\
-             \nTIME STATISTICS:\n\
-             • Maximum crossing time: {:.2}s\n\
-             • Minimum crossing time: {:.2}s\n\
+             \nTIME STATISTICS (from detection to exit):\n\
+             • Max time to pass intersection: {:.2}s (slowest vehicle)\n\
+             • Min time to pass intersection: {:.2}s (fastest vehicle)\n\
              • Average crossing time: {:.2}s\n\
              • Total simulation duration: {:.2}s\n\
              \nSAFETY STATISTICS:\n\
