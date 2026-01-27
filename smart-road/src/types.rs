@@ -188,11 +188,11 @@ impl Vehicle {
             speed_controller,
             direction,
             route,
-            size: (45, 30),
+            size: (18, 18),  // Square hitbox - orientation independent, small to avoid false positives
             start_time,
             end_time: None,
             path,
-            safety_distance: 120.0,
+            safety_distance: 35.0,  // Close call detection - slightly larger than collision hitbox
             entered_intersection_time: None,
             distance_traveled: 0.0,
             entry_point: position, // Initially set to start, will be updated when entering intersection

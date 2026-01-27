@@ -1,4 +1,4 @@
-use crate::types::{Direction, Vehicle};
+use crate::types::{Direction, Route, Vehicle};
 use crate::physics::PhysicsEngine;
 use crate::collision::CollisionDetector;
 use crate::statistics::StatisticsManager;
@@ -100,6 +100,11 @@ impl CarManager {
             for j in (i + 1)..n {
                 let v2 = &self.vehicles[j];
 
+                // Skip if paths don't conflict - no need to slow down for non-conflicting paths
+                if !Self::paths_could_conflict(v1, v2) {
+                    continue;
+                }
+
                 // Check at multiple time points
                 for &look_ahead in &look_ahead_times {
                     // Calculate predicted position for v1
@@ -110,13 +115,13 @@ impl CarManager {
 
                     // Thresholds based on how far ahead we're looking
                     let collision_threshold = if look_ahead <= dt {
-                        35.0 // Immediate collision
+                        30.0 // Immediate collision
                     } else if look_ahead <= 0.5 {
-                        45.0 // Very soon
+                        40.0 // Very soon
                     } else if look_ahead <= 1.0 {
-                        55.0 // Soon
+                        50.0 // Soon
                     } else {
-                        65.0 // Approaching
+                        60.0 // Approaching
                     };
 
                     if future_distance < collision_threshold {
@@ -160,6 +165,38 @@ impl CarManager {
                 self.vehicles[i].speed_controller.set_target_speed(current_target.min(30.0));
             }
         }
+    }
+
+    /// Check if two vehicles' paths could potentially conflict
+    fn paths_could_conflict(v1: &Vehicle, v2: &Vehicle) -> bool {
+        // Same direction - check if in same lane
+        if v1.direction == v2.direction {
+            let lateral_dist = match v1.direction {
+                Direction::North | Direction::South => (v1.position.x - v2.position.x).abs(),
+                Direction::East | Direction::West => (v1.position.y - v2.position.y).abs(),
+            };
+            return lateral_dist < 25.0;
+        }
+
+        // Opposite directions - only conflict if one is turning left
+        let are_opposite = matches!(
+            (v1.direction, v2.direction),
+            (Direction::North, Direction::South) |
+            (Direction::South, Direction::North) |
+            (Direction::East, Direction::West) |
+            (Direction::West, Direction::East)
+        );
+
+        if are_opposite {
+            return v1.route == Route::Left || v2.route == Route::Left;
+        }
+
+        // Perpendicular - safe if both turning right
+        if v1.route == Route::Right && v2.route == Route::Right {
+            return false;
+        }
+
+        true
     }
 
     /// Predict where a vehicle will be after a given time
@@ -290,46 +327,68 @@ impl CarManager {
     }
 
     pub fn render_vehicles(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, texture: Option<&graphics::Image>) -> Result<(), ggez::GameError> {
+        // Target car width to fit in lane visually
+        // The lanes are spaced 30 units apart, but visually the road is wider
+        let target_width = 45.0_f32;
+
         for vehicle in &self.vehicles {
             if let Some(tex) = texture {
-                // Calculate rotation based on movement direction
+                // The car sprite faces UP by default
+                // atan2(dy, dx) gives angle from positive X-axis (facing right)
+                // Since sprite faces UP (which is -π/2 from right), we add π/2 to correct
                 let rotation_angle = if let Some(next_waypoint) = vehicle.path.get_current_waypoint() {
                     let dx = next_waypoint.x - vehicle.position.x;
                     let dy = next_waypoint.y - vehicle.position.y;
-                    dy.atan2(dx) // atan2(dy, dx) gives angle from positive x-axis
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    if dist > 0.1 {
+                        // Add π/2 because sprite faces UP, not RIGHT
+                        dy.atan2(dx) + std::f32::consts::FRAC_PI_2
+                    } else {
+                        // At waypoint, use direction-based rotation
+                        match vehicle.direction {
+                            Direction::North => std::f32::consts::PI,
+                            Direction::South => 0.0,
+                            Direction::East => -std::f32::consts::FRAC_PI_2,
+                            Direction::West => std::f32::consts::FRAC_PI_2,
+                        }
+                    }
                 } else {
                     // Fallback to direction-based rotation
                     match vehicle.direction {
-                        Direction::North => 90.0_f32.to_radians(),
-                        Direction::South => 270.0_f32.to_radians(),
-                        Direction::East => 0.0,
-                        Direction::West => 180.0_f32.to_radians(),
+                        Direction::North => std::f32::consts::PI,
+                        Direction::South => 0.0,
+                        Direction::East => -std::f32::consts::FRAC_PI_2,
+                        Direction::West => std::f32::consts::FRAC_PI_2,
                     }
                 };
 
-                // Scale to fit vehicle size
-                let scale_x = vehicle.size.0 as f32 / tex.width() as f32;
-                let scale_y = vehicle.size.1 as f32 / tex.height() as f32;
+                // Scale uniformly to maintain aspect ratio
+                // Scale based on width to fit in lane
+                let scale = target_width / tex.width() as f32;
 
                 let draw_param = DrawParam::default()
                     .dest(mint::Point2 { x: vehicle.position.x, y: vehicle.position.y })
                     .rotation(rotation_angle)
-                    .scale([scale_x, scale_y])
-                    .offset(mint::Point2 { x: 0.5, y: 0.5 }); // center rotation
+                    .scale([scale, scale])  // Uniform scale maintains aspect ratio
+                    .offset(mint::Point2 { x: 0.5, y: 0.5 });
 
                 canvas.draw(tex, draw_param);
             } else {
-                // Fallback to colored rectangle
+                // Fallback to colored rectangle (approximate car shape)
                 let color = match vehicle.route {
                     crate::types::Route::Right => Color::RED,
                     crate::types::Route::Straight => Color::GREEN,
                     crate::types::Route::Left => Color::BLUE,
                 };
+                let car_w = target_width;
+                let car_l = target_width * 1.5;  // Car is roughly 1.5x longer than wide
+                let half_w = car_w / 2.0;
+                let half_l = car_l / 2.0;
                 let rect = Rect::new(
-                    vehicle.position.x,
-                    vehicle.position.y,
-                    vehicle.size.0 as f32,
-                    vehicle.size.1 as f32,
+                    vehicle.position.x - half_w,
+                    vehicle.position.y - half_l,
+                    car_w,
+                    car_l,
                 );
                 let mut builder = MeshBuilder::new();
                 builder.rectangle(graphics::DrawMode::fill(), rect, color)?;

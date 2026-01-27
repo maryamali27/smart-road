@@ -1,6 +1,6 @@
 use crate::types::{Vehicle, Route};
 use crate::collision::CollisionInfo;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
 pub struct SimulationStats {
@@ -41,6 +41,9 @@ pub struct StatisticsManager {
     pub close_call_history: Vec<CollisionInfo>,
     pub total_simulation_time: f64,
     pub completed_vehicles: Vec<Vehicle>,
+    // Track which vehicle pairs have already been counted to avoid duplicates
+    seen_collisions: HashSet<(u32, u32)>,
+    seen_close_calls: HashSet<(u32, u32)>,
 }
 
 impl StatisticsManager {
@@ -52,6 +55,8 @@ impl StatisticsManager {
             close_call_history: Vec::new(),
             total_simulation_time: 0.0,
             completed_vehicles: Vec::new(),
+            seen_collisions: HashSet::new(),
+            seen_close_calls: HashSet::new(),
         }
     }
 
@@ -85,13 +90,33 @@ impl StatisticsManager {
     }
 
     pub fn add_collision(&mut self, collision: &CollisionInfo) {
-        self.collision_history.push(collision.clone());
-        self.stats.collision_count += 1;
+        // Normalize the pair so (1,2) and (2,1) are treated the same
+        let pair = if collision.vehicle_ids.0 < collision.vehicle_ids.1 {
+            collision.vehicle_ids
+        } else {
+            (collision.vehicle_ids.1, collision.vehicle_ids.0)
+        };
+
+        // Only count if we haven't seen this pair before
+        if self.seen_collisions.insert(pair) {
+            self.collision_history.push(collision.clone());
+            self.stats.collision_count += 1;
+        }
     }
 
     pub fn add_close_call(&mut self, close_call: &CollisionInfo) {
-        self.close_call_history.push(close_call.clone());
-        self.stats.close_calls += 1;
+        // Normalize the pair
+        let pair = if close_call.vehicle_ids.0 < close_call.vehicle_ids.1 {
+            close_call.vehicle_ids
+        } else {
+            (close_call.vehicle_ids.1, close_call.vehicle_ids.0)
+        };
+
+        // Only count if we haven't seen this pair before
+        if self.seen_close_calls.insert(pair) {
+            self.close_call_history.push(close_call.clone());
+            self.stats.close_calls += 1;
+        }
     }
 
     pub fn add_route(&mut self, route: Route) {

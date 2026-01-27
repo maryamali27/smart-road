@@ -61,18 +61,15 @@ impl PhysicsEngine {
             }
         }
 
-        // Check for vehicles at entry with conflicting paths only
-        // Don't block if paths don't conflict (parallel directions can enter together)
+        // Check for vehicles approaching or at entry with conflicting paths
         for v in vehicles {
             if v.id == vehicle.id { continue; }
 
-            // Skip vehicles that are already moving through (not waiting at entry)
-            if v.speed_controller.get_speed() > 20.0 {
-                continue;
-            }
+            // Check if other vehicle is near the intersection (within 100 units)
+            let near_intersection = self.is_near_intersection(v);
 
-            if self.is_at_intersection_entry(v) && self.paths_conflict(vehicle, v) {
-                // Both waiting at entry with conflicting paths - use priority/time
+            if near_intersection && self.paths_conflict(vehicle, v) {
+                // Both near intersection with conflicting paths - use priority/time
                 if vehicle.priority < v.priority ||
                    (vehicle.priority == v.priority && vehicle.start_time > v.start_time) {
                     return false;
@@ -81,6 +78,15 @@ impl PhysicsEngine {
         }
 
         true
+    }
+
+    fn is_near_intersection(&self, vehicle: &Vehicle) -> bool {
+        let (ix, iy, iw, ih) = self.intersection_bounds;
+        let margin = 80.0; // Check vehicles approaching within 80 units
+        vehicle.position.x >= (ix as f32 - margin) &&
+        vehicle.position.x <= ((ix + iw as i32) as f32 + margin) &&
+        vehicle.position.y >= (iy as f32 - margin) &&
+        vehicle.position.y <= ((iy + ih as i32) as f32 + margin)
     }
 
     fn paths_conflict(&self, vehicle1: &Vehicle, vehicle2: &Vehicle) -> bool {
