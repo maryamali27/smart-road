@@ -45,8 +45,8 @@ impl Path {
         // - Top horizontal road (incoming from East, outgoing to West): y ≈ 270-330
         // - Bottom horizontal road (incoming from West, outgoing to East): y ≈ 470-530
 
-        // Lane offsets: lane 0 = -30, lane 1 = 0, lane 2 = +30
-        let lane_offsets = [-30.0, 0.0, 30.0];
+        // Lane offsets: lane 0 = -30, lane 1 = 20, lane 2 = 70
+        let lane_offsets = [-30.0, 20.0, 70.0];
         let lane_offset = if lane < 3 { lane_offsets[lane] } else { 0.0 };
 
         match direction {

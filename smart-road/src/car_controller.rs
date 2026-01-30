@@ -273,9 +273,9 @@ impl CarController {
 
         // Vehicle is in our path if:
         // 1. It's ahead of us in our direction of travel
-        // 2. It's within our lane width (lateral distance < lane width)
-        // Lane width is about 60 units (30 offset between lanes), use 40 for tighter tolerance
-        is_ahead && lateral_distance < 40.0
+        // 2. It's within our lane width (lateral distance < 25 units)
+        // Lanes are at -30, 20, 70 offsets
+        is_ahead && lateral_distance < 25.0
     }
 
     fn distance_to_vehicle(&self, vehicle: &Vehicle, other: &Vehicle) -> f32 {
