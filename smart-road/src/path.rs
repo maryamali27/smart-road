@@ -119,9 +119,9 @@ impl Path {
                 }
             },
 
-            // From West: cars enter on BOTTOM horizontal road (y=500), going RIGHT (x increasing)
+            // From West: cars enter on BOTTOM horizontal road (y=450), going RIGHT (x increasing)
             Direction::West => {
-                let start_y = 500.0 + lane_offset;
+                let start_y = 450.0 + lane_offset;
                 match route {
                     Route::Left => {
                         // Left turn -> exit North on RIGHT vertical road (x=500), going UP

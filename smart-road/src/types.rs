@@ -212,7 +212,7 @@ impl Vehicle {
             Direction::North => Vec2::new(300.0, -30.0), // Left vertical road
             Direction::South => Vec2::new(500.0, 730.0), // Right vertical road
             Direction::East => Vec2::new(730.0, 300.0), // Top horizontal road
-            Direction::West => Vec2::new(-30.0, 500.0), // Bottom horizontal road
+            Direction::West => Vec2::new(-30.0, 450.0), // Bottom horizontal road
         };
 
         match direction {
