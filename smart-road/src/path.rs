@@ -45,8 +45,11 @@ impl Path {
         // - Top horizontal road (incoming from East, outgoing to West): y ≈ 270-330
         // - Bottom horizontal road (incoming from West, outgoing to East): y ≈ 470-530
 
-        // Lane offsets: lane 0 = -30, lane 1 = 20, lane 2 = 70
-        let lane_offsets = [-30.0, 20.0, 70.0];
+        // Lane offsets: different for South (shifted left) vs other directions
+        let lane_offsets = match direction {
+            Direction::South => [-60.0, -10.0, 40.0],  // Shifted left by one lane
+            _ => [-30.0, 20.0, 70.0],  // North, East, West
+        };
         let lane_offset = if lane < 3 { lane_offsets[lane] } else { 0.0 };
 
         match direction {
@@ -90,7 +93,7 @@ impl Path {
                 match route {
                     Route::Left => {
                         // Left turn -> exit West on TOP horizontal road (y=300), going LEFT
-                        let exit_y = 300.0 - lane_offset;
+                        let exit_y = 300.0 + lane_offset;
                         vec![
                             Vec2::new(start_x, far_bottom),        // Start
                             Vec2::new(start_x, exit_y),            // Go up to turn point
@@ -106,7 +109,7 @@ impl Path {
                     },
                     Route::Right => {
                         // Right turn -> exit East on BOTTOM horizontal road (y=500), going RIGHT
-                        let exit_y = 500.0 + lane_offset;
+                        let exit_y = 500.0 - lane_offset;
                         vec![
                             Vec2::new(start_x, far_bottom),        // Start
                             Vec2::new(start_x, exit_y),            // Go up to turn point
@@ -154,7 +157,7 @@ impl Path {
                 match route {
                     Route::Right => {
                         // Right turn -> exit North on RIGHT vertical road (x=500), going UP
-                        let exit_x = 500.0 + lane_offset;
+                        let exit_x = 500.0 - lane_offset;
                         vec![
                             Vec2::new(far_right, start_y),         // Start
                             Vec2::new(exit_x, start_y),            // Go left to turn point
@@ -170,7 +173,7 @@ impl Path {
                     },
                     Route::Left => {
                         // Left turn -> exit South on LEFT vertical road (x=300), going DOWN
-                        let exit_x = 300.0 - lane_offset;
+                        let exit_x = 300.0 + lane_offset;
                         vec![
                             Vec2::new(far_right, start_y),         // Start
                             Vec2::new(exit_x, start_y),            // Go left to turn point

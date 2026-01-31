@@ -201,7 +201,11 @@ impl Vehicle {
     }
 
     pub fn get_start_position_with_lane(direction: Direction, lane: usize) -> Vec2 {
-        let lane_offsets = [-30.0, 20.0, 70.0];
+        // Different lane offsets for South (shifted left) vs other directions
+        let lane_offsets = match direction {
+            Direction::South => [-60.0, -10.0, 40.0],  // Shifted left by one lane
+            _ => [-30.0, 20.0, 70.0],  // North, East, West
+        };
         let lane_offset = if lane < 3 { lane_offsets[lane] } else { 0.0 };
 
         let base_pos = match direction {
