@@ -9,8 +9,8 @@ pub struct CarController {
 impl CarController {
     pub fn new() -> Self {
         CarController {
-            min_safe_distance: 60.0, // Base safe distance in units
-            intersection_bounds: (350.0, 350.0, 100.0, 100.0),
+            min_safe_distance: 100.0, // Significantly increased base safe distance to 100.0 for much safer following
+            intersection_bounds: (340.0, 340.0, 140.0, 140.0), // Increased intersection bounds to give more space around the intersection
         }
     }
 
@@ -34,25 +34,25 @@ impl CarController {
             // Check if this vehicle is actually ahead of us (not behind or beside)
             let is_ahead = self.is_vehicle_ahead(vehicle, other);
 
-            if distance < 40.0 && is_ahead {
+            if distance < 50.0 && is_ahead {  // Increased from 40.0
                 // Critical proximity ahead - emergency brake
                 vehicle.speed_controller.set_target_speed(0.0);
                 return;
-            } else if distance < 40.0 {
+            } else if distance < 50.0 {  // Increased from 40.0
                 // Critical proximity but not ahead - slow down significantly
-                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED * 0.5);  // Slower speed
                 return;
-            } else if distance < 60.0 && is_ahead {
+            } else if distance < 70.0 && is_ahead {  // Increased from 60.0
                 // Very close ahead - brake hard
-                vehicle.speed_controller.set_target_speed(0.0);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED * 0.3);
                 return;
-            } else if distance < 60.0 {
+            } else if distance < 70.0 {  // Increased from 60.0
                 // Very close but not directly ahead - slow down
-                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED * 0.7);
                 return;
-            } else if distance < 80.0 && is_ahead {
+            } else if distance < 100.0 && is_ahead {  // Increased from 80.0
                 // Getting close ahead - caution
-                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
+                vehicle.speed_controller.set_target_speed((vehicle.speed_controller.get_speed() * 0.6).max(MIN_MOVING_SPEED));
                 return;
             }
         }
@@ -121,12 +121,31 @@ impl CarController {
             return;
         }
 
-        // If no nearby vehicle or crossing collision required action, set a reasonable cruising speed.
-        // If we're near the intersection, be conservative and use Medium; otherwise prefer Fast.
+        // If no nearby vehicle or crossing collision required action
         if !self.is_in_or_near_intersection(vehicle) {
-            vehicle.speed_controller.set_target_speed(SpeedLevel::Fast.to_speed().min(vehicle.speed_controller.max_speed));
+            // When not near intersection, use maximum safe speed
+            vehicle.speed_controller.set_target_speed(vehicle.speed_controller.max_speed);
         } else {
-            vehicle.speed_controller.set_target_speed(SpeedLevel::Medium.to_speed().min(vehicle.speed_controller.max_speed));
+            // Near intersection, be more cautious
+            // Check if we have clear path through intersection
+            let has_clear_path = nearby_vehicles.iter().all(|&other| {
+                if other.id == vehicle.id {
+                    return true;
+                }
+                // Only consider vehicles that might be in our way
+                !self.is_in_path(vehicle, other) || 
+                self.distance_to_vehicle(vehicle, other) > self.calculate_safe_distance(vehicle.speed_controller.get_speed())
+            });
+            
+            if has_clear_path {
+                // If path is clear, maintain good speed through intersection
+                vehicle.speed_controller.set_target_speed(
+                    (vehicle.speed_controller.max_speed * 0.8).max(SpeedLevel::Medium.to_speed())
+                );
+            } else {
+                // Otherwise, be more cautious
+                vehicle.speed_controller.set_target_speed(SpeedLevel::Medium.to_speed());
+            }
         }
     }
 
@@ -171,10 +190,13 @@ impl CarController {
     }
 
     fn is_in_or_near_intersection(&self, vehicle: &Vehicle) -> bool {
-        let margin = 80.0; // Check vehicles approaching intersection too
+        // Increased margin to 120.0 to detect vehicles earlier when approaching intersection
+        let margin = 120.0;
         let (ix, iy, iw, ih) = self.intersection_bounds;
-        vehicle.position.x >= ix - margin && vehicle.position.x <= ix + iw + margin &&
-        vehicle.position.y >= iy - margin && vehicle.position.y <= iy + ih + margin
+        vehicle.position.x >= ix - margin && 
+        vehicle.position.x <= ix + iw + margin &&
+        vehicle.position.y >= iy - margin && 
+        vehicle.position.y <= iy + ih + margin
     }
 
     fn will_paths_cross(&self, v1: &Vehicle, v2: &Vehicle) -> bool {
@@ -248,11 +270,13 @@ impl CarController {
     }
 
     fn calculate_safe_distance(&self, velocity: f32) -> f32 {
-        // Safety distance increases with velocity
-        // At 50 speed: 60 + 25 = 85 units
-        // At 100 speed: 60 + 50 = 110 units
-        // At 150 speed: 60 + 75 = 135 units
-        self.min_safe_distance + velocity * 0.5
+        // Enhanced safety distance calculation with steeper increase at higher speeds
+        // At 0 speed: 100 units (minimum)
+        // At 50 speed: 100 + 37.5 = 137.5 units
+        // At 100 speed: 100 + 100 = 200 units
+        // At 150 speed: 100 + 187.5 = 287.5 units
+        // This ensures much larger gaps at higher speeds for safety
+        self.min_safe_distance + velocity * 0.75
     }
 
     fn find_closest_vehicle_in_path<'a>(&self, vehicle: &Vehicle, nearby_vehicles: &[&'a Vehicle]) -> Option<(&'a Vehicle, f32)> {
@@ -287,41 +311,49 @@ impl CarController {
             None => return false, // No waypoint, not in path
         };
 
+        // Calculate vector to waypoint
         let dx = waypoint.x - vehicle.position.x;
         let dy = waypoint.y - vehicle.position.y;
+        let dist_to_waypoint = (dx * dx + dy * dy).sqrt();
 
-        // Determine primary movement axis
-        let moving_horizontally = dx.abs() > dy.abs();
-
-        let (is_ahead, lateral_distance) = if moving_horizontally {
-            // Moving primarily in X direction
-            let is_ahead = if dx > 0.0 {
-                // Moving right (+X), other must be to our right
-                other.position.x > vehicle.position.x
-            } else {
-                // Moving left (-X), other must be to our left
-                other.position.x < vehicle.position.x
-            };
-            let lateral = (other.position.y - vehicle.position.y).abs();
-            (is_ahead, lateral)
+        // If we're very close to the waypoint, use the next one if available
+        let waypoint = if dist_to_waypoint < 10.0 && vehicle.path.waypoints.len() > 1 {
+            vehicle.path.waypoints[1]
         } else {
-            // Moving primarily in Y direction
-            let is_ahead = if dy > 0.0 {
-                // Moving down (+Y), other must be below us
-                other.position.y > vehicle.position.y
-            } else {
-                // Moving up (-Y), other must be above us
-                other.position.y < vehicle.position.y
-            };
-            let lateral = (other.position.x - vehicle.position.x).abs();
-            (is_ahead, lateral)
+            waypoint
         };
 
-        // Vehicle is in our path if:
-        // 1. It's ahead of us in our direction of travel
-        // 2. It's within our lane width (lateral distance < 25 units)
-        // Lanes are at -30, 20, 70 offsets
-        is_ahead && lateral_distance < 25.0
+        let dx = waypoint.x - vehicle.position.x;
+        let dy = waypoint.y - vehicle.position.y;
+        let dist_to_waypoint = (dx * dx + dy * dy).sqrt();
+
+        // If we're at the waypoint, no one is in our path
+        if dist_to_waypoint < 1.0 {
+            return false;
+        }
+
+        // Calculate direction vector
+        let dir_x = dx / dist_to_waypoint;
+        let dir_y = dy / dist_to_waypoint;
+
+        // Vector to other vehicle
+        let to_other_x = other.position.x - vehicle.position.x;
+        let to_other_y = other.position.y - vehicle.position.y;
+
+        // Project other vehicle onto our direction
+        let proj = to_other_x * dir_x + to_other_y * dir_y;
+
+        // Only consider vehicles in front of us
+        if proj <= 0.0 {
+            return false;
+        }
+
+        // Calculate perpendicular distance
+        let perp_dist = (to_other_x * to_other_x + to_other_y * to_other_y - proj * proj).sqrt();
+
+        // Consider it in our path if it's within our lane width (30 units)
+        // and not too far behind the waypoint (1.5x the distance to waypoint)
+        perp_dist < 30.0 && proj < dist_to_waypoint * 1.5
     }
 
     fn distance_to_vehicle(&self, vehicle: &Vehicle, other: &Vehicle) -> f32 {

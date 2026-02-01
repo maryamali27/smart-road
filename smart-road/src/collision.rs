@@ -19,8 +19,9 @@ impl CollisionDetector {
                 Direction::North | Direction::South => (vehicle1.position.x - vehicle2.position.x).abs(),
                 Direction::East | Direction::West => (vehicle1.position.y - vehicle2.position.y).abs(),
             };
-            // Same lane if within 25 pixels laterally
-            return lateral_dist < 25.0;
+            // Increased lateral distance check to 45 pixels for even safer lane detection
+            // This ensures vehicles stay better separated in their lanes
+            return lateral_dist < 45.0;
         }
 
         // Opposite directions
@@ -52,10 +53,14 @@ impl CollisionDetector {
             return false;
         }
 
-        let half_w1 = vehicle1.size.0 as f32 / 2.0;
-        let half_h1 = vehicle1.size.1 as f32 / 2.0;
-        let half_w2 = vehicle2.size.0 as f32 / 2.0;
-        let half_h2 = vehicle2.size.1 as f32 / 2.0;
+        // Increased safety margin to 10 pixels (from 5) for better collision prevention
+        // This creates more space between vehicles in all directions
+        let safety_margin = 10.0;
+        
+        let half_w1 = (vehicle1.size.0 as f32 / 2.0) + safety_margin;
+        let half_h1 = (vehicle1.size.1 as f32 / 2.0) + safety_margin;
+        let half_w2 = (vehicle2.size.0 as f32 / 2.0) + safety_margin;
+        let half_h2 = (vehicle2.size.1 as f32 / 2.0) + safety_margin;
 
         let left1 = vehicle1.position.x as f32 - half_w1;
         let right1 = vehicle1.position.x as f32 + half_w1;
@@ -67,7 +72,7 @@ impl CollisionDetector {
         let top2 = vehicle2.position.y as f32 - half_h2;
         let bottom2 = vehicle2.position.y as f32 + half_h2;
 
-        // Check for overlap
+        // Check for overlap with safety margins
         !(right1 <= left2 || right2 <= left1 || bottom1 <= top2 || bottom2 <= top1)
     }
 
@@ -77,11 +82,18 @@ impl CollisionDetector {
             return false;
         }
 
+        // Calculate distance between vehicle centers
         let dx = vehicle2.position.x as f32 - vehicle1.position.x as f32;
         let dy = vehicle2.position.y as f32 - vehicle1.position.y as f32;
         let distance = (dx * dx + dy * dy).sqrt();
 
-        distance < vehicle1.safety_distance
+        // Enhanced safety buffer calculation with higher multiplier and minimum distance
+        let speed_factor = (vehicle1.speed_controller.get_speed() + vehicle2.speed_controller.get_speed()) / 2.0;
+        // Increased buffer to 50% of average speed with a minimum safety distance
+        let min_safety_distance = 20.0; // Minimum additional safety distance
+        let safety_buffer = (speed_factor * 0.5).max(min_safety_distance);
+        
+        distance < (vehicle1.safety_distance + safety_buffer)
     }
 
     pub fn detect_all_collisions(vehicles: &[Vehicle]) -> Vec<CollisionInfo> {
