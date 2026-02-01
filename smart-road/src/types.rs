@@ -78,6 +78,7 @@ pub struct SpeedController {
     pub target_speed: f32,
     pub acceleration: f32,
     pub braking_power: f32,
+    #[allow(dead_code)]
     pub min_speed: f32,
     pub max_speed: f32,
     pub current_level: SpeedLevel,

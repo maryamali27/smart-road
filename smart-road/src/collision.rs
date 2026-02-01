@@ -3,6 +3,7 @@ use crate::types::{Vehicle, Direction, Route};
 #[derive(Debug, Clone)]
 pub struct CollisionInfo {
     pub vehicle_ids: (u32, u32),
+    #[allow(dead_code)]
     pub time: f64,
 }
 

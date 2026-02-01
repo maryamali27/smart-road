@@ -6,6 +6,10 @@ use ggez::graphics::{self, DrawParam, Color, MeshBuilder, Rect};
 use ggez::Context;
 use ggez::mint;
 
+// Minimum additional gap to leave when stopping to avoid cars sticking together
+// Cars have size 18x18 (half-height = 9), so this ensures ~2-3 unit visible gap on each side
+const MIN_STOP_GAP: f32 = 8.0;
+
 pub struct CarManager {
     pub vehicles: Vec<Vehicle>,
     next_id: u32,
@@ -82,11 +86,15 @@ impl CarManager {
     /// Looks ahead multiple time steps to catch imminent collisions
     pub fn prevent_imminent_collisions(&mut self, dt: f32) {
         let n = self.vehicles.len();
-        let mut should_stop = vec![false; n];
-        let mut should_slow = vec![false; n];
+        if n < 2 { return; }
 
-        // Look ahead multiple time steps (0.5s, 1.0s, 1.5s)
-        let look_ahead_times = [dt, 0.5, 1.0, 1.5];
+        let should_stop = vec![false; n];
+        let mut should_slow = vec![false; n];
+        // Optional safe target speeds computed to slow vehicles smoothly
+        let mut safe_target: Vec<Option<f32>> = vec![None; n];
+
+        // Look ahead multiple time steps (immediate small step + longer horizons)
+        let look_ahead_times = [dt, 0.5, 1.0];
 
         for i in 0..n {
             let v1 = &self.vehicles[i];
@@ -97,72 +105,132 @@ impl CarManager {
                 continue;
             }
 
-            for j in (i + 1)..n {
+            for j in (0..n).filter(|&x| x != i) {
                 let v2 = &self.vehicles[j];
 
-                // Skip if paths don't conflict - no need to slow down for non-conflicting paths
+                // Skip if paths don't conflict
                 if !Self::paths_could_conflict(v1, v2) {
                     continue;
                 }
 
-                // Check at multiple time points
+                // Compare predictions
                 for &look_ahead in &look_ahead_times {
-                    // Calculate predicted position for v1
                     let v1_future = self.predict_position(v1, look_ahead);
                     let v2_future = self.predict_position(v2, look_ahead);
-
                     let future_distance = v1_future.distance(v2_future);
 
-                    // Thresholds based on how far ahead we're looking
-                    let collision_threshold = if look_ahead <= dt {
-                        30.0 // Immediate collision
-                    } else if look_ahead <= 0.5 {
-                        40.0 // Very soon
-                    } else if look_ahead <= 1.0 {
-                        50.0 // Soon
-                    } else {
-                        60.0 // Approaching
-                    };
+                    let collision_threshold = if look_ahead <= dt { 30.0 } else if look_ahead <= 0.5 { 40.0 } else { 50.0 };
 
                     if future_distance < collision_threshold {
-                        // Determine who should stop/slow based on priority and position
-                        let v1_should_yield = self.should_yield(v1, v2);
-
-                        if look_ahead <= dt {
-                            // Immediate collision - emergency stop
-                            if v1_should_yield {
-                                should_stop[i] = true;
+                        // Decide which vehicle should stop/slow based on simple rules:
+                        // - If same direction (possible rear-end), trailing vehicle should stop/slow
+                        // - If conflicting at intersection, lower priority or later arrival yields
+                        if v1.direction == v2.direction {
+                            // Determine which is ahead along path by projecting to current waypoint
+                            if let (Some(t1), Some(t2)) = (v1.path.get_current_waypoint(), v2.path.get_current_waypoint()) {
+                                // Use distance to own waypoint as heuristic: smaller distance => closer to waypoint (ahead)
+                                let d1 = (t1.x - v1.position.x).hypot(t1.y - v1.position.y);
+                                let d2 = (t2.x - v2.position.x).hypot(t2.y - v2.position.y);
+                                // If v1 is behind v2 (d1 > d2) then v1 should stop
+                                if d1 > d2 {
+                                    // v1 is behind v2: compute smooth stop speed based on braking distance
+                                    let separation = (v2.position.distance(v1.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                    let b = v1.speed_controller.braking_power;
+                                    let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                    safe_target[i] = Some(safe.min(v1.speed_controller.target_speed));
+                                    should_slow[i] = true;
+                                } else if d2 > d1 {
+                                    let separation = (v1.position.distance(v2.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                    let b = v2.speed_controller.braking_power;
+                                    let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                    safe_target[j] = Some(safe.min(v2.speed_controller.target_speed));
+                                    should_slow[j] = true;
+                                } else {
+                                    // fallback: slow the faster one to be conservative
+                                    if v1_speed > v2.speed_controller.get_speed() {
+                                        let separation = (v2.position.distance(v1.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                        let b = v1.speed_controller.braking_power;
+                                        let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                        safe_target[i] = Some(safe.min(v1.speed_controller.target_speed));
+                                        should_slow[i] = true;
+                                    } else {
+                                        let separation = (v1.position.distance(v2.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                        let b = v2.speed_controller.braking_power;
+                                        let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                        safe_target[j] = Some(safe.min(v2.speed_controller.target_speed));
+                                        should_slow[j] = true;
+                                    }
+                                }
                             } else {
-                                should_stop[j] = true;
-                            }
-                        } else if look_ahead <= 0.5 {
-                            // Very imminent - hard brake
-                            if v1_should_yield {
-                                should_stop[i] = true;
-                            } else {
-                                should_stop[j] = true;
+                                // No waypoint info - be conservative and slow the faster one using braking calc
+                                if v1_speed > v2.speed_controller.get_speed() {
+                                    let separation = (v2.position.distance(v1.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                    let b = v1.speed_controller.braking_power;
+                                    let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                    safe_target[i] = Some(safe.min(v1.speed_controller.target_speed));
+                                    should_slow[i] = true;
+                                } else {
+                                    let separation = (v1.position.distance(v2.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                    let b = v2.speed_controller.braking_power;
+                                    let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                    safe_target[j] = Some(safe.min(v2.speed_controller.target_speed));
+                                    should_slow[j] = true;
+                                }
                             }
                         } else {
-                            // Future collision - slow down
-                            if v1_should_yield {
+                            // Conflicting directions
+                            // Use priority and start_time to decide who yields
+                            if v1.priority < v2.priority || (v1.priority == v2.priority && v1.start_time > v2.start_time) {
+                                // v1 yields: compute safe stop speed based on separation to conflict point
+                                let separation = (v2.position.distance(v1.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                let b = v1.speed_controller.braking_power;
+                                let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                safe_target[i] = Some(safe.min(v1.speed_controller.target_speed));
                                 should_slow[i] = true;
+                            } else if v2.priority < v1.priority || (v2.priority == v1.priority && v2.start_time > v1.start_time) {
+                                let separation = (v1.position.distance(v2.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                let b = v2.speed_controller.braking_power;
+                                let safe = if separation <= 0.0 { 0.0 } else { (2.0 * b * separation).sqrt() };
+                                safe_target[j] = Some(safe.min(v2.speed_controller.target_speed));
+                                should_slow[j] = true;
                             } else {
+                                // If equal, slow both
+                                let separation = (v1.position.distance(v2.position) - (v1.size.1 as f32 + v2.size.1 as f32) / 2.0).max(0.0);
+                                let b1 = v1.speed_controller.braking_power;
+                                let b2 = v2.speed_controller.braking_power;
+                                let safe1 = if separation <= 0.0 { 0.0 } else { (2.0 * b1 * separation).sqrt() };
+                                let safe2 = if separation <= 0.0 { 0.0 } else { (2.0 * b2 * separation).sqrt() };
+                                safe_target[i] = Some(safe1.min(v1.speed_controller.target_speed));
+                                safe_target[j] = Some(safe2.min(v2.speed_controller.target_speed));
+                                should_slow[i] = true;
                                 should_slow[j] = true;
                             }
                         }
-                        break; // Found a collision at this time, no need to check further
+
+                        break; // no need to check further lookahead times for this pair
                     }
                 }
             }
         }
 
-        // Apply stops and slows
-        for i in 0..n {
-            if should_stop[i] {
-                self.vehicles[i].speed_controller.set_target_speed(0.0);
-            } else if should_slow[i] {
-                let current_target = self.vehicles[i].speed_controller.target_speed;
-                self.vehicles[i].speed_controller.set_target_speed(current_target.min(30.0));
+        // Apply computed safe targets and slows (do not override emergency low speeds)
+        for idx in 0..n {
+            let current_target = self.vehicles[idx].speed_controller.target_speed;
+            let is_emergency = current_target < 20.0 && current_target > 0.0;
+            if is_emergency { continue; }
+
+            if let Some(safe) = safe_target[idx] {
+                // If safe is very small, stop; otherwise set to safe (smooth deceleration handled by controller)
+                if safe < 1.0 {
+                    self.vehicles[idx].speed_controller.set_target_speed(0.0);
+                } else {
+                    self.vehicles[idx].speed_controller.set_target_speed(safe);
+                }
+            } else if should_stop[idx] {
+                self.vehicles[idx].speed_controller.set_target_speed(0.0);
+            } else if should_slow[idx] {
+                // Gentle slow if no precise safe speed calculated
+                self.vehicles[idx].speed_controller.set_target_speed(current_target.min(30.0));
             }
         }
     }
@@ -221,6 +289,7 @@ impl CarManager {
     }
 
     /// Determine if v1 should yield to v2
+    #[allow(dead_code)]
     fn should_yield(&self, v1: &crate::types::Vehicle, v2: &crate::types::Vehicle) -> bool {
         // Lower priority yields
         if v1.priority < v2.priority {
@@ -282,24 +351,135 @@ impl CarManager {
         // Detect and resolve deadlocks (handles multiple stopped vehicles)
         self.physics_engine.detect_and_resolve_deadlock(&mut self.vehicles);
 
-        // Update each vehicle's position and state
-        for i in 0..self.vehicles.len() {
-            // Record when vehicle enters intersection (separate scope)
-            let should_record_entry = {
-                self.vehicles[i].is_in_intersection() && self.vehicles[i].entered_intersection_time.is_none()
-            };
-            if should_record_entry {
+        // Prevent imminent collisions based on predicted positions
+        // This sets target speeds to 0 or slows vehicles so they won't move into each other
+        self.prevent_imminent_collisions(dt);
+
+        // Update each vehicle's speed first so predictions use the updated current_speed
+        let n = self.vehicles.len();
+        for v in &mut self.vehicles {
+            v.speed_controller.update(dt);
+        }
+
+        // Predict proposed positions after dt using updated speeds
+        let mut proposed: Vec<ggez::glam::Vec2> = Vec::with_capacity(n);
+        for v in &self.vehicles {
+            proposed.push(self.predict_position(v, dt));
+        }
+
+        // Commit positions in priority order (higher priority first), breaking ties by earlier start_time
+        let mut indices: Vec<usize> = (0..n).collect();
+        indices.sort_by(|&a, &b| {
+            let va = &self.vehicles[a];
+            let vb = &self.vehicles[b];
+            vb.priority.cmp(&va.priority).then_with(|| va.start_time.partial_cmp(&vb.start_time).unwrap_or(std::cmp::Ordering::Equal))
+        });
+
+        // Track final positions as we commit so later vehicles cannot move into committed spaces
+        let mut final_positions: Vec<ggez::glam::Vec2> = self.vehicles.iter().map(|v| v.position).collect();
+
+        for &idx in &indices {
+            let current_pos = self.vehicles[idx].position;
+            let desired = proposed[idx];
+
+            // quick check: if desired equals current, nothing to do
+            if desired == current_pos {
+                final_positions[idx] = current_pos;
+                continue;
+            }
+
+            // If moving to desired would collide with any already-committed position, step back along the path
+            let mut collides = false;
+            for (j, &other_pos) in final_positions.iter().enumerate() {
+                if j == idx { continue; }
+                // create temporary clones to test collision
+                let mut a = self.vehicles[idx].clone();
+                let mut b = self.vehicles[j].clone();
+                a.position = desired;
+                b.position = other_pos;
+                // Use only the small hitbox-based gap to allow tight following and smooth flow
+                // When car A moves forward, car B should be able to fill the gap immediately
+                let required_distance = ((a.size.1 as f32 + b.size.1 as f32) / 2.0) + MIN_STOP_GAP;
+                if CollisionDetector::check_collision(&a, &b) || a.position.distance(b.position) < required_distance {
+                    collides = true;
+                    break;
+                }
+            }
+
+            if !collides {
+                final_positions[idx] = desired;
+            } else {
+                // Binary-search along the movement vector to find the farthest safe point
+                let mut low = 0.0_f32;
+                let mut high = 1.0_f32;
+                let dir = desired - current_pos;
+                let mut best = current_pos;
+                for _ in 0..6 { // 6 iterations gives decent precision
+                    let mid = (low + high) / 2.0;
+                    let probe = current_pos + dir * mid;
+                    let mut hit = false;
+                    for (j, &other_pos) in final_positions.iter().enumerate() {
+                        if j == idx { continue; }
+                        let mut a = self.vehicles[idx].clone();
+                        let mut b = self.vehicles[j].clone();
+                        a.position = probe;
+                        b.position = other_pos;
+                        // Use only the small hitbox-based gap to allow tight following and smooth flow
+                        let required_distance = ((a.size.1 as f32 + b.size.1 as f32) / 2.0) + MIN_STOP_GAP;
+                        if CollisionDetector::check_collision(&a, &b) || a.position.distance(b.position) < required_distance {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if hit {
+                        high = mid;
+                    } else {
+                        best = probe;
+                        low = mid;
+                    }
+                }
+
+                // If best is essentially current_pos, we must stop
+                if (best - current_pos).length() < 0.1 {
+                    final_positions[idx] = current_pos;
+                    // set emergency stop target to ensure vehicle remains stopped
+                    self.vehicles[idx].speed_controller.set_target_speed(0.0);
+                } else {
+                    final_positions[idx] = best;
+                    // reduce target speed proportionally to movement fraction for smoothness
+                    let fraction = (best - current_pos).length() / (desired - current_pos).length().max(1e-6);
+                    let new_target = self.vehicles[idx].speed_controller.target_speed * fraction;
+                    self.vehicles[idx].speed_controller.set_target_speed(new_target.max(0.0));
+                }
+            }
+        }
+
+        // Apply final positions and update per-vehicle state (distance traveled, waypoint advancement, entry times)
+        for i in 0..n {
+            let old_pos = self.vehicles[i].position;
+            let new_pos = final_positions[i];
+            // Record entry to intersection if needed
+            if self.vehicles[i].is_in_intersection() && self.vehicles[i].entered_intersection_time.is_none() {
                 self.vehicles[i].entered_intersection_time = Some(current_time);
             }
 
-            // Update position using physics
-            self.physics_engine.update_position(&mut self.vehicles[i], dt);
+            self.vehicles[i].position = new_pos;
 
             // Update distance traveled
-            self.vehicles[i].distance_traveled += self.vehicles[i].speed_controller.get_speed() * dt;
+            let moved = (new_pos - old_pos).length();
+            self.vehicles[i].distance_traveled += moved;
 
-            // Check if vehicle has completed its journey
-            // Note: Waypoint advancement is handled in physics.rs to avoid double-advancement
+            // Advance waypoint if we reached it (use same threshold as physics.rs)
+            if let Some(target) = self.vehicles[i].path.get_current_waypoint() {
+                let dx = target.x - self.vehicles[i].position.x;
+                let dy = target.y - self.vehicles[i].position.y;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist <= 1.0 {
+                    self.vehicles[i].path.advance();
+                }
+            }
+
+            // Check completion
             if self.vehicles[i].path.is_complete() {
                 if self.vehicles[i].end_time.is_none() {
                     self.vehicles[i].end_time = Some(current_time);

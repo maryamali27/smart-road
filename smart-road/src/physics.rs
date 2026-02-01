@@ -12,6 +12,7 @@ impl PhysicsEngine {
         }
     }
 
+    #[allow(dead_code)]
     pub fn update_position(&mut self, vehicle: &mut Vehicle, dt: f32) {
         // Update speed controller
         vehicle.speed_controller.update(dt);
@@ -122,6 +123,7 @@ impl PhysicsEngine {
         true
     }
 
+    #[allow(dead_code)]
     fn is_at_intersection_entry(&self, vehicle: &Vehicle) -> bool {
         use crate::types::Direction;
         match vehicle.direction {

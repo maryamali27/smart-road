@@ -15,6 +15,15 @@ impl CarController {
     }
 
     pub fn update_velocity(&self, vehicle: &mut Vehicle, nearby_vehicles: &[&Vehicle]) {
+        // Minimum moving speed: avoid unnecessarily creeping at very low speeds
+        const MIN_MOVING_SPEED: f32 = 30.0;
+        // Preserve emergency decisions: if some other system already forced a very low target,
+        // don't override it here.
+        let current_target = vehicle.speed_controller.target_speed;
+        if current_target < 20.0 && current_target > 0.0 {
+            return;
+        }
+
         // EMERGENCY CHECK: If any vehicle is critically close AND in our path, brake hard
         for other in nearby_vehicles {
             if other.id == vehicle.id {
@@ -31,19 +40,19 @@ impl CarController {
                 return;
             } else if distance < 40.0 {
                 // Critical proximity but not ahead - slow down significantly
-                vehicle.speed_controller.set_target_speed(10.0);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
                 return;
             } else if distance < 60.0 && is_ahead {
                 // Very close ahead - brake hard
-                vehicle.speed_controller.set_target_speed(10.0);
+                vehicle.speed_controller.set_target_speed(0.0);
                 return;
             } else if distance < 60.0 {
                 // Very close but not directly ahead - slow down
-                vehicle.speed_controller.set_target_speed(20.0);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
                 return;
             } else if distance < 80.0 && is_ahead {
                 // Getting close ahead - caution
-                vehicle.speed_controller.set_target_speed(30.0);
+                vehicle.speed_controller.set_target_speed(MIN_MOVING_SPEED);
                 return;
             }
         }
@@ -66,21 +75,58 @@ impl CarController {
         }
 
         // Find vehicles that are actually in our path (same lane or will intersect)
+        // Enforce no-passing: follower never sets a target higher than the leader
         if let Some((closest_vehicle, distance)) = self.find_closest_vehicle_in_path(vehicle, nearby_vehicles) {
+            let leader_speed = closest_vehicle.speed_controller.get_speed();
+
+            // If leader is effectively stopped, we must stop and wait
+            if leader_speed < 1.0 {
+                vehicle.speed_controller.set_target_speed(0.0);
+                return;
+            }
+
+            // Compute conservative following speeds based on distance
             if distance < safe_distance * 0.5 {
-                // Very close - brake hard but maintain minimum creep speed to avoid deadlock
-                let leader_speed = closest_vehicle.speed_controller.get_speed();
-                let new_speed = (leader_speed * 0.5).max(10.0); // Minimum 10 to keep moving
+                // Very close - match or go slower than leader to avoid collision
+                let new_speed = if leader_speed < MIN_MOVING_SPEED {
+                    // leader is already moving very slowly; match it
+                    leader_speed
+                } else {
+                    (leader_speed * 0.6).max(MIN_MOVING_SPEED).min(leader_speed)
+                };
                 vehicle.speed_controller.set_target_speed(new_speed);
             } else if distance < safe_distance {
-                // Within safety distance - match speed or slow down, but keep moving
-                let target_speed = closest_vehicle.speed_controller.get_speed().min(SpeedLevel::Slow.to_speed()).max(15.0);
+                // Within safety distance - keep below leader speed and be cautious
+                let target_speed = if leader_speed < MIN_MOVING_SPEED {
+                    leader_speed
+                } else {
+                    (leader_speed * 0.9).min(SpeedLevel::Slow.to_speed()).max(MIN_MOVING_SPEED)
+                };
                 vehicle.speed_controller.set_target_speed(target_speed);
             } else if distance < safe_distance * 1.5 {
-                // Approaching - slow down gradually
-                vehicle.speed_controller.set_target_speed(SpeedLevel::Medium.to_speed());
+                // Approaching - aim for moderate speed but never exceed leader
+                let target_speed = if leader_speed < MIN_MOVING_SPEED {
+                    leader_speed
+                } else {
+                    (leader_speed * 0.98).min(SpeedLevel::Medium.to_speed()).max(MIN_MOVING_SPEED)
+                };
+                vehicle.speed_controller.set_target_speed(target_speed);
+            } else {
+                // Far from leader: ensure we still don't attempt to overtake by limiting
+                let current_target = vehicle.speed_controller.target_speed;
+                let limited = current_target.min(leader_speed);
+                vehicle.speed_controller.set_target_speed(limited);
             }
-            // If farther than 1.5x safe distance, don't change speed (let other logic handle it)
+            // Prevent further logic from overriding this leader-following decision
+            return;
+        }
+
+        // If no nearby vehicle or crossing collision required action, set a reasonable cruising speed.
+        // If we're near the intersection, be conservative and use Medium; otherwise prefer Fast.
+        if !self.is_in_or_near_intersection(vehicle) {
+            vehicle.speed_controller.set_target_speed(SpeedLevel::Fast.to_speed().min(vehicle.speed_controller.max_speed));
+        } else {
+            vehicle.speed_controller.set_target_speed(SpeedLevel::Medium.to_speed().min(vehicle.speed_controller.max_speed));
         }
     }
 
