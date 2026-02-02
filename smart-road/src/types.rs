@@ -128,13 +128,20 @@ impl SpeedController {
 
     /// Update speed based on physics: velocity changes over time via acceleration/braking
     pub fn update(&mut self, dt: f32) {
+        const MIN_CRAWL_SPEED: f32 = 5.0; // Absolute minimum — never go below this unless emergency
+
         if (self.target_speed - self.current_speed).abs() > 0.01 {
             if self.target_speed > self.current_speed {
-                // Accelerating: v = v0 + a*t
+                // Accelerate
                 self.current_speed = (self.current_speed + self.acceleration * dt).min(self.target_speed);
             } else {
-                // Braking: v = v0 - b*t
-                self.current_speed = (self.current_speed - self.braking_power * dt).max(self.target_speed);
+                // Brake, but never below MIN_CRAWL_SPEED unless target is < MIN_CRAWL_SPEED
+                let min_allowed = if self.target_speed < MIN_CRAWL_SPEED {
+                    self.target_speed
+                } else {
+                    MIN_CRAWL_SPEED
+                };
+                self.current_speed = (self.current_speed - self.braking_power * dt).max(min_allowed);
             }
         } else {
             self.current_speed = self.target_speed;
@@ -168,6 +175,9 @@ pub struct Vehicle {
     #[allow(dead_code)]
     pub entry_point: Vec2, // Point where vehicle enters intersection
     pub priority: u32, // Higher number means higher priority
+    // --- REMOVED THE TEMPORARY STOP TIMER FIELD ---
+    // pub temp_stop_timer: Option<f64>,
+    // --- END REMOVE ---
 }
 
 impl Vehicle {
@@ -198,6 +208,9 @@ impl Vehicle {
             distance_traveled: 0.0,
             entry_point: position, // Initially set to start, will be updated when entering intersection
             priority,
+            // --- REMOVED THE TEMPORARY STOP TIMER FIELD INITIALIZATION ---
+            // temp_stop_timer: None,
+            // --- END REMOVE ---
         }
     }
 
@@ -230,8 +243,10 @@ impl Vehicle {
 
     pub fn is_in_intersection(&self) -> bool {
         // Updated bounds to match the CarController and CarManager expectations
+        // *** CORRECTED METHOD ***
         self.position.x >= 350.0 && self.position.x <= 450.0 &&
-        self.position.y >= 350.0 && self.position.y <= 45.0
+        self.position.y >= 350.0 && self.position.y <= 450.0
+        // *** END CORRECTED METHOD ***
     }
 
     pub fn has_completed_journey(&self) -> bool {
@@ -240,9 +255,9 @@ impl Vehicle {
 
     pub fn is_at_intersection_entry(&self) -> bool {
         match self.direction {
-            Direction::North => self.position.y >= 330.0 && self.position.y <= 340.0,
+            Direction::North => self.position.y >= 340.0 && self.position.y <= 350.0,
             Direction::South => self.position.y <= 460.0 && self.position.y >= 450.0,
-            Direction::East => self.position.x <= 420.0 && self.position.x >= 410.0,
+            Direction::East => self.position.x <= 460.0 && self.position.x >= 450.0,
             Direction::West => self.position.x >= 340.0 && self.position.x <= 350.0,
         }
     }
@@ -258,20 +273,20 @@ impl Vehicle {
 
         // Check position based on spawn direction - are we before the intersection?
         match self.direction {
-            Direction::North => self.position.y < 330.0,  // Haven't reached entry yet
+            Direction::North => self.position.y < 340.0,  // Haven't reached entry yet
             Direction::South => self.position.y > 460.0,  // Haven't reached entry yet
             Direction::East => self.position.x > 460.0,   // Haven't reached entry yet
-            Direction::West => self.position.x < 330.0,   // Haven't reached entry yet
+            Direction::West => self.position.x < 340.0,   // Haven't reached entry yet
         }
     }
 
     /// Get distance to intersection entry point
     pub fn distance_to_intersection(&self) -> f32 {
         match self.direction {
-            Direction::North => (330.0 - self.position.y).max(0.0),
+            Direction::North => (340.0 - self.position.y).max(0.0),
             Direction::South => (self.position.y - 460.0).max(0.0),
             Direction::East => (self.position.x - 460.0).max(0.0),
-            Direction::West => (330.0 - self.position.x).max(0.0),
+            Direction::West => (340.0 - self.position.x).max(0.0),
         }
     }
 
@@ -287,20 +302,20 @@ impl Vehicle {
         // Check if we're on the exit side based on original direction
         match self.direction {
             Direction::North => {
-                // Was going down (increasing Y), exited if Y > 480 OR turned
-                self.position.y > 480.0 || self.path.current_index >= 2
+                // Was going down (increasing Y), exited if Y > 450 OR turned
+                self.position.y > 450.0 || self.path.current_index >= 2
             },
             Direction::South => {
-                // Was going up (decreasing Y), exited if Y < 340 OR turned
-                self.position.y < 340.0 || self.path.current_index >= 2
+                // Was going up (decreasing Y), exited if Y < 350 OR turned
+                self.position.y < 350.0 || self.path.current_index >= 2
             },
             Direction::East => {
-                // Was going left (decreasing X), exited if X < 340 OR turned
-                self.position.x < 340.0 || self.path.current_index >= 2
+                // Was going left (decreasing X), exited if X < 350 OR turned
+                self.position.x < 350.0 || self.path.current_index >= 2
             },
             Direction::West => {
-                // Was going right (increasing X), exited if X > 480 OR turned
-                self.position.x > 480.0 || self.path.current_index >= 2
+                // Was going right (increasing X), exited if X > 450 OR turned
+                self.position.x > 450.0 || self.path.current_index >= 2
             },
         }
     }

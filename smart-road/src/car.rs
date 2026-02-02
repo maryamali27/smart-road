@@ -314,8 +314,8 @@ impl CarManager {
                 // Exited intersection - accelerate to fast speed to clear the road
                 // Safe to override here since we're leaving the danger zone
                 vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Fast.to_speed());
-                // If CarController held reservation state, this is where you'd release it:
-                // self.car_controller.release_reservation(vehicle.id); // Requires CarController instance in CarManager
+                // Release the intersection token
+                crate::car_controller::CarController::release_reservation(vehicle.id);
             } else if vehicle.is_at_intersection_entry() {
                 // At the entry point - check if we can enter
                 if !self.physics_engine.can_enter_intersection(vehicle, &vehicles_clone) {
