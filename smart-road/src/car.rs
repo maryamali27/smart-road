@@ -7,8 +7,7 @@ use ggez::Context;
 use ggez::mint;
 
 // Minimum additional gap to leave when stopping to avoid cars sticking together
-// Cars have size 18x18 (half-height = 9), so this ensures ~2-3 unit visible gap on each side
-const MIN_STOP_GAP: f32 = 8.0;
+const MIN_STOP_GAP: f32 = 2.0; // Was 8.0 -> Tighter following possible
 
 pub struct CarManager {
     pub vehicles: Vec<Vehicle>,
@@ -61,7 +60,7 @@ impl CarManager {
         let spawn_pos = Vehicle::get_start_position_with_lane(direction, lane);
         for vehicle in &self.vehicles {
             let distance = crate::physics::PhysicsEngine::calculate_distance(spawn_pos, vehicle.position);
-            if distance < 130.0 { // Don't spawn if another vehicle is within safety distance
+            if distance < 80.0 { // Was 130.0 -> now 80.0 for tighter but safe spawning
                 return false;
             }
         }
@@ -315,6 +314,8 @@ impl CarManager {
                 // Exited intersection - accelerate to fast speed to clear the road
                 // Safe to override here since we're leaving the danger zone
                 vehicle.speed_controller.set_target_speed(crate::types::SpeedLevel::Fast.to_speed());
+                // If CarController held reservation state, this is where you'd release it:
+                // self.car_controller.release_reservation(vehicle.id); // Requires CarController instance in CarManager
             } else if vehicle.is_at_intersection_entry() {
                 // At the entry point - check if we can enter
                 if !self.physics_engine.can_enter_intersection(vehicle, &vehicles_clone) {
@@ -348,8 +349,8 @@ impl CarManager {
             }
         }
 
-        // Detect and resolve deadlocks (handles multiple stopped vehicles)
-        self.physics_engine.detect_and_resolve_deadlock(&mut self.vehicles);
+        // *** REMOVED THE DEADLOCK RESOLUTION CALL ***
+        // self.physics_engine.detect_and_resolve_deadlock(&mut self.vehicles);
 
         // Prevent imminent collisions based on predicted positions
         // This sets target speeds to 0 or slows vehicles so they won't move into each other
@@ -508,7 +509,6 @@ impl CarManager {
 
     pub fn render_vehicles(&self, ctx: &mut Context, canvas: &mut graphics::Canvas, texture: Option<&graphics::Image>) -> Result<(), ggez::GameError> {
         // Target car width to fit in lane visually
-        // The lanes are spaced 30 units apart, but visually the road is wider
         let target_width = 45.0_f32;
 
         for vehicle in &self.vehicles {

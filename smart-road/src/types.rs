@@ -228,11 +228,10 @@ impl Vehicle {
         }
     }
 
-
-
     pub fn is_in_intersection(&self) -> bool {
+        // Updated bounds to match the CarController and CarManager expectations
         self.position.x >= 350.0 && self.position.x <= 450.0 &&
-        self.position.y >= 350.0 && self.position.y <= 450.0
+        self.position.y >= 350.0 && self.position.y <= 45.0
     }
 
     pub fn has_completed_journey(&self) -> bool {
@@ -241,8 +240,8 @@ impl Vehicle {
 
     pub fn is_at_intersection_entry(&self) -> bool {
         match self.direction {
-            Direction::North => self.position.y >= 340.0 && self.position.y <= 350.0,
-            Direction::South => self.position.y <= 420.0 && self.position.y >= 410.0,
+            Direction::North => self.position.y >= 330.0 && self.position.y <= 340.0,
+            Direction::South => self.position.y <= 460.0 && self.position.y >= 450.0,
             Direction::East => self.position.x <= 420.0 && self.position.x >= 410.0,
             Direction::West => self.position.x >= 340.0 && self.position.x <= 350.0,
         }
@@ -259,20 +258,20 @@ impl Vehicle {
 
         // Check position based on spawn direction - are we before the intersection?
         match self.direction {
-            Direction::North => self.position.y < 340.0,  // Haven't reached entry yet
-            Direction::South => self.position.y > 420.0,  // Haven't reached entry yet
-            Direction::East => self.position.x > 420.0,   // Haven't reached entry yet
-            Direction::West => self.position.x < 340.0,   // Haven't reached entry yet
+            Direction::North => self.position.y < 330.0,  // Haven't reached entry yet
+            Direction::South => self.position.y > 460.0,  // Haven't reached entry yet
+            Direction::East => self.position.x > 460.0,   // Haven't reached entry yet
+            Direction::West => self.position.x < 330.0,   // Haven't reached entry yet
         }
     }
 
     /// Get distance to intersection entry point
     pub fn distance_to_intersection(&self) -> f32 {
         match self.direction {
-            Direction::North => (340.0 - self.position.y).max(0.0),
-            Direction::South => (self.position.y - 420.0).max(0.0),
-            Direction::East => (self.position.x - 420.0).max(0.0),
-            Direction::West => (340.0 - self.position.x).max(0.0),
+            Direction::North => (330.0 - self.position.y).max(0.0),
+            Direction::South => (self.position.y - 460.0).max(0.0),
+            Direction::East => (self.position.x - 460.0).max(0.0),
+            Direction::West => (330.0 - self.position.x).max(0.0),
         }
     }
 
@@ -288,20 +287,20 @@ impl Vehicle {
         // Check if we're on the exit side based on original direction
         match self.direction {
             Direction::North => {
-                // Was going down (increasing Y), exited if Y > 450 OR turned
-                self.position.y > 450.0 || self.path.current_index >= 2
+                // Was going down (increasing Y), exited if Y > 480 OR turned
+                self.position.y > 480.0 || self.path.current_index >= 2
             },
             Direction::South => {
-                // Was going up (decreasing Y), exited if Y < 350 OR turned
-                self.position.y < 350.0 || self.path.current_index >= 2
+                // Was going up (decreasing Y), exited if Y < 340 OR turned
+                self.position.y < 340.0 || self.path.current_index >= 2
             },
             Direction::East => {
-                // Was going left (decreasing X), exited if X < 350 OR turned
-                self.position.x < 350.0 || self.path.current_index >= 2
+                // Was going left (decreasing X), exited if X < 340 OR turned
+                self.position.x < 340.0 || self.path.current_index >= 2
             },
             Direction::West => {
-                // Was going right (increasing X), exited if X > 450 OR turned
-                self.position.x > 450.0 || self.path.current_index >= 2
+                // Was going right (increasing X), exited if X > 480 OR turned
+                self.position.x > 480.0 || self.path.current_index >= 2
             },
         }
     }
