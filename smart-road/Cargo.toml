@@ -1,9 +1,0 @@
-[package]
-name = "smart-road"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-ggez = "0.9"
-rand = "0.8"
-pathfinding = "4.3"

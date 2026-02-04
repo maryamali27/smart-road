@@ -1,26 +1,138 @@
 # Rust build artifacts
-target/
+/target/
+**/target/
 Cargo.lock
 
-# IDE files
+# Remove Cargo.lock for library (if this is a library, uncomment the next line)
+# !Cargo.lock
+
+# Debug information
+*.pdb
+*.dll
+*.so
+*.dylib
+*.lib
+*.exp
+*.ilk
+*.dll.a
+*.lib
+*.a
+*.o
+
+# IDE and editor files
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 
 # OS files
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Logs
+# Build output
+**/*.rs.bk
+
+# Logs and databases
 *.log
+*.sql
+*.sqlite
 
-# SDL libraries (if downloaded)
-sdl2/
-sdl2_image/
-sdl2_ttf/
-vcpkg/
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Coverage reports
+**/coverage/
+**/target/cov/
+
+# SDL2 related files - Comprehensive ignore
+# SDL2 main directories
+/SDL2*/
+/sdl2*/
+/SDL_*/
+/sdl_*/
+/vcpkg/
+
+# SDL2 development libraries
+**/SDL2*/**
+**/sdl2*/**
+**/SDL_*/**
+**/sdl_*/**
+
+# SDL2 library files
+**/*SDL2*
+**/*sdl2*
+**/*SDL_*
+**/*sdl_*
+
+# Precompiled SDL2 binaries
+**/*.dll
+**/*.lib
+**/*.a
+**/*.so
+**/*.dylib
+
+# SDL2 development files
+**/include/SDL2/
+**/include/sdl2/
+**/lib/SDL2/
+**/lib/sdl2/
+
+# SDL2 build artifacts
+**/build/SDL2*/
+**/build/sdl2*/
+**/out/SDL2*/
+**/out/sdl2*/
+
+# Windows specific
+*.exe
+*.exe.*
+*.msi
+*.msix
+*.msm
+*.msp
+
+# Executable and binaries
+/target/debug/
+/target/release/
+
+# Local configuration
+.settings/
+
+# Backup files
+*~
+*.bak
+*.backup
+
+# Visual Studio Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# IntelliJ
+.idea/
+*.iml
+
+# Visual Studio
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln.docstates
 
 # Executables
-*.exe
-*.dll
+**/*.exe
+**/*.dll
+
+# Backups
+*.bak
+*.backup
+
+# Local development
+.rustc/
