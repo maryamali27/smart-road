@@ -23,53 +23,80 @@ Experience a sophisticated traffic simulation that brings a 4-way intersection t
 
 #### Windows Setup
 1. Install Rust from [rustup.rs](https://rustup.rs/)
-2. Download SDL2 development libraries from [libsdl.org](https://www.libsdl.org/)
+2. Install vcpkg for Windows:
+   ```powershell
+   git clone https://github.com/Microsoft/vcpkg.git
+   .\vcpkg\bootstrap-vcpkg.bat
+   ```
+3. Install SDL2 and SDL2_image:
+   ```powershell
+   .\vcpkg\vcpkg install sdl2:x64-windows sdl2-image:x64-windows
+   ```
+4. Set the VCPKG_ROOT environment variable:
+   ```powershell
+   $env:VCPKG_ROOT = "C:\path\to\vcpkg"
+   ```
 
 #### Linux (Debian/Ubuntu)
 ```bash
+# Install dependencies
 sudo apt update
 sudo apt install libsdl2-dev libsdl2-image-dev
 ```
 
 #### macOS
 ```bash
+# Install dependencies
 brew install sdl2 sdl2_image
 ```
 
-### Building the Project
+### Building and Running
 
 ```bash
 git clone https://github.com/yourusername/smart-road.git
 cd smart-road
-cargo build --release
-cargo run --release
 
-//or can without --release
+# Build in debug mode (faster compilation)
+cargo build
+
+# Or build in release mode (optimized performance)
+cargo build --release
+
+# Run the simulation
+cargo run  # or cargo run --release for optimized version
 ```
 
-##  How to Use
+## 🎮 How to Use
 
 ### Controls
-- **Arrow Keys**: Spawn vehicles from corresponding directions
+- **Arrow Keys (↑, →, ↓, ←)**: Spawn vehicles from corresponding directions
 - **R**: Random vehicle spawn
 - **G**: Toggle grid display
 - **H**: Show/hide collision boundaries
 - **ESC**: Exit simulation
 
+### Understanding the Simulation
+- Vehicles automatically navigate the intersection using intelligent pathfinding
+- The system prevents collisions using advanced algorithms
+- Different colored vehicles represent different directions of travel
+- The grid helps visualize the underlying coordinate system
+
 ### Understanding the Output
 When exiting, the simulation provides comprehensive statistics including:
-- Collision counts
-- Near-miss incidents
-- Vehicle metrics
-- Performance benchmarks
+- **Collision counts**: Number of collisions that occurred
+- **Near-miss incidents**: Close calls between vehicles
+- **Vehicle metrics**: Total spawned, active vehicles
+- **Speed statistics**: Min, max, and average speeds
+- **Crossing times**: Performance metrics for intersection navigation
 
-##  Technical Implementation
+## 🏗️ Technical Implementation
 
 ### Key Technologies
 
 1. **Collision Prediction (SAT)**
    - Advanced geometry for early collision detection
    - Predictive path analysis
+   - Continuous collision detection
 
 2. **Dynamic Path Adjustment (RVO)**
    - Smooth velocity-based navigation
@@ -89,22 +116,33 @@ When exiting, the simulation provides comprehensive statistics including:
 - Max vehicles in intersection: 4
 - Minimum spawn interval: 0.05s
 
-##  Project Structure
+## Project Structure
 
 ```
 smart-road/
 ├── src/
-│   ├── main.rs              # Core application loop
-│   ├── car_controller.rs       # Vehicle orchestration
-│   ├── car.rs               # Vehicle logic
-│   ├── radar.rs             # Environment scanning
-│   ├── collision.rs         # Collision detection
-│   ├── speed_controller.rs  # Movement dynamics
-│   ├── path.rs              # Navigation paths
-│   ├── lanes.rs             # Road definitions
-│   ├── types.rs             # Data structures
-│   └── rendering.rs         # Visual output
-└── assets/                 # Game assets
+│   ├── main.rs                 # Application entry point and SDL setup
+│   ├── lib.rs                  # Library root and module declarations
+│   ├── car.rs                  # Core vehicle logic and behavior
+│   ├── collision.rs            # Collision detection system
+│   ├── lanes.rs                # Road and lane definitions
+│   ├── path.rs                 # Pathfinding and navigation
+│   ├── radar.rs                # Environment scanning and perception
+│   ├── rendering.rs            # SDL2-based visualization
+│   ├── speed_controller.rs     # Vehicle movement and dynamics
+│   ├── types.rs                # Common types and constants
+│   └── car_controller/         # Advanced vehicle control systems
+│       ├── mod.rs              # Module exports and organization
+│       ├── collision.rs        # Collision prediction and avoidance
+│       ├── conflict.rs         # Intersection conflict resolution
+│       ├── emergency.rs        # Emergency braking and safety systems
+│       ├── path.rs             # Path planning and following
+│       ├── predictive.rs       # Predictive control algorithms
+│       ├── priority.rs         # Right-of-way and priority rules
+│       ├── spacing.rs          # Vehicle spacing and following distance
+│       └── stats.rs            # Performance metrics and statistics
+├── assets/                    # Game assets (images, sounds, etc.)
+└── Cargo.toml                 # Project configuration and dependencies
 ```
 
 ##  Requirements
