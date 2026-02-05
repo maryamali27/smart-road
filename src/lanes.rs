@@ -26,9 +26,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 525.0, y: -100.0 },
+            Waypoint { x: 550.0, y: -100.0 },
 
-            Waypoint { x: 525.0, y: 550.0 },  
+            Waypoint { x: 550.0, y: 550.0 },
 
             Waypoint { x: -100.0, y: 550.0 }, 
 
@@ -40,11 +40,11 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 575.0, y: -100.0 },
+            Waypoint { x: 600.0, y: -100.0 },
 
-            Waypoint { x: 575.0, y: 100.0 }, 
+            Waypoint { x: 600.0, y: 100.0 },
 
-            Waypoint { x: 575.0, y: 1100.0 }, 
+            Waypoint { x: 600.0, y: 1100.0 }, 
 
         ], false),
 
@@ -54,9 +54,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 625.0, y: -100.0 }, 
+            Waypoint { x: 480.0, y: -100.0 },
 
-            Waypoint { x: 625.0, y: 400.0 }, 
+            Waypoint { x: 480.0, y: 400.0 },
 
             Waypoint { x: 1200.0, y: 400.0 },
 
@@ -78,9 +78,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 375.0, y: 1100.0 }, 
+            Waypoint { x: 270.0, y: 1100.0 },
 
-            Waypoint { x: 375.0, y: 650.0 },  
+            Waypoint { x: 270.0, y: 650.0 },
 
             Waypoint { x: -100.0, y: 650.0 }, 
 
@@ -92,11 +92,11 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 425.0, y: 1100.0 }, 
+            Waypoint { x: 320.0, y: 1100.0 },
 
-            Waypoint { x: 425.0, y: 500.0 },  
+            Waypoint { x: 320.0, y: 500.0 },
 
-            Waypoint { x: 425.0, y: -100.0 }, 
+            Waypoint { x: 320.0, y: -100.0 }, 
 
         ], false),
 
@@ -106,9 +106,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 475.0, y: 1100.0 }, 
+            Waypoint { x: 370.0, y: 1100.0 },
 
-            Waypoint { x: 475.0, y: 500.0 },  
+            Waypoint { x: 370.0, y: 500.0 },
 
             Waypoint { x: 1100.0, y: 500.0 }, 
 
