@@ -26,9 +26,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 550.0, y: -100.0 },
+            Waypoint { x: 480.0, y: -100.0 },
 
-            Waypoint { x: 550.0, y: 550.0 },
+            Waypoint { x: 480.0, y: 550.0 },
 
             Waypoint { x: -100.0, y: 550.0 }, 
 
@@ -40,11 +40,11 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 600.0, y: -100.0 },
+            Waypoint { x: 530.0, y: -100.0 },
 
-            Waypoint { x: 600.0, y: 100.0 },
+            Waypoint { x: 530.0, y: 100.0 },
 
-            Waypoint { x: 600.0, y: 1100.0 }, 
+            Waypoint { x: 530.0, y: 1100.0 }, 
 
         ], false),
 
@@ -54,9 +54,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
         Path::new(vec![
 
-            Waypoint { x: 480.0, y: -100.0 },
+            Waypoint { x: 430.0, y: -100.0 },
 
-            Waypoint { x: 480.0, y: 400.0 },
+            Waypoint { x: 430.0, y: 400.0 },
 
             Waypoint { x: 1200.0, y: 400.0 },
 
