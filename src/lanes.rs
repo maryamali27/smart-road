@@ -28,9 +28,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 480.0, y: -100.0 },
 
-            Waypoint { x: 480.0, y: 550.0 },
+            Waypoint { x: 480.0, y: 680.0 },
 
-            Waypoint { x: -100.0, y: 550.0 }, 
+            Waypoint { x: -100.0, y: 680.0 }, 
 
         ], false),
 
@@ -56,9 +56,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 430.0, y: -100.0 },
 
-            Waypoint { x: 430.0, y: 400.0 },
+            Waypoint { x: 430.0, y: 520.0 },
 
-            Waypoint { x: 1200.0, y: 400.0 },
+            Waypoint { x: 1200.0, y: 520.0 },
 
 
 
@@ -80,9 +80,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 270.0, y: 1100.0 },
 
-            Waypoint { x: 270.0, y: 650.0 },
+            Waypoint { x: 270.0, y: 680.0 },
 
-            Waypoint { x: -100.0, y: 650.0 }, 
+            Waypoint { x: -100.0, y: 680.0 }, 
 
         ], false),
 
@@ -108,9 +108,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 370.0, y: 1100.0 },
 
-            Waypoint { x: 370.0, y: 500.0 },
+            Waypoint { x: 370.0, y: 520.0 },
 
-            Waypoint { x: 1100.0, y: 500.0 }, 
+            Waypoint { x: 1100.0, y: 520.0 }, 
 
         ], false),
 
@@ -130,9 +130,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: -100.0, y: 570.0 }, // Start off-screen left
 
-            Waypoint { x: 525.0, y: 570.0 },  // Enter screen
+            Waypoint { x: 320.0, y: 570.0 },  // Enter screen
 
-            Waypoint { x: 525.0, y: 1100.0 }, // Exit off-screen right
+            Waypoint { x: 320.0, y: 1100.0 }, // Exit off-screen right
 
         ], false),
 
@@ -158,9 +158,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: -100.0, y: 470.0 }, // Start off-screen left
 
-            Waypoint { x: 375.0, y: 470.0 },  // Enter screen, curve down
+            Waypoint { x: 480.0, y: 470.0 },  // Enter screen, curve down
 
-            Waypoint { x: 375.0, y: -100.0 }, // Exit off-screen right
+            Waypoint { x: 480.0, y: -100.0 }, // Exit off-screen right
 
         ], false),
 
@@ -180,9 +180,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 630.0 }, // Start off-screen right
 
-            Waypoint { x: 475.0, y: 630.0 },  // Enter screen
+            Waypoint { x: 480.0, y: 630.0 },  // Enter screen
 
-            Waypoint { x: 475.0, y: -100.0 }, // Exit off-screen left
+            Waypoint { x: 480.0, y: -100.0 }, // Exit off-screen left
 
         ], false),
 
@@ -208,9 +208,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 740.0 }, // Start off-screen right
 
-            Waypoint { x: 625.0, y: 740.0 },  // Enter screen, curve down
+            Waypoint { x: 320.0, y: 740.0 },  // Enter screen, curve down
 
-            Waypoint { x: 625.0, y: 1100.0 }, // Exit off-screen left
+            Waypoint { x: 320.0, y: 1100.0 }, // Exit off-screen left
 
         ], false),
 
