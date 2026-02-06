@@ -130,9 +130,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: -100.0, y: 570.0 }, // Start off-screen left
 
-            Waypoint { x: 320.0, y: 570.0 },  // Enter screen
+            Waypoint { x: 430.0, y: 570.0 },  // Enter screen
 
-            Waypoint { x: 320.0, y: 1100.0 }, // Exit off-screen right
+            Waypoint { x: 430.0, y: 1100.0 }, // Exit south in correct lane
 
         ], false),
 
@@ -158,9 +158,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: -100.0, y: 470.0 }, // Start off-screen left
 
-            Waypoint { x: 480.0, y: 470.0 },  // Enter screen, curve down
+            Waypoint { x: 370.0, y: 470.0 },  // Enter screen, curve up
 
-            Waypoint { x: 480.0, y: -100.0 }, // Exit off-screen right
+            Waypoint { x: 370.0, y: -100.0 }, // Exit north in correct lane
 
         ], false),
 
@@ -180,9 +180,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 630.0 }, // Start off-screen right
 
-            Waypoint { x: 480.0, y: 630.0 },  // Enter screen
+            Waypoint { x: 270.0, y: 630.0 },  // Enter screen
 
-            Waypoint { x: 480.0, y: -100.0 }, // Exit off-screen left
+            Waypoint { x: 270.0, y: -100.0 }, // Exit north in correct lane
 
         ], false),
 
@@ -194,9 +194,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 680.0 }, // Start off-screen right
 
-            Waypoint { x: 100.0, y: 680.0 },  // Enter screen, curve up
+            Waypoint { x: 100.0, y: 680.0 },  // Enter screen
 
-            Waypoint { x: -200.0, y: 680.0 }, // Exit off-screen left
+            Waypoint { x: -200.0, y: 680.0 }, // Exit west
 
         ], false),
 
@@ -208,9 +208,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 740.0 }, // Start off-screen right
 
-            Waypoint { x: 320.0, y: 740.0 },  // Enter screen, curve down
+            Waypoint { x: 530.0, y: 740.0 },  // Enter screen, curve down
 
-            Waypoint { x: 320.0, y: 1100.0 }, // Exit off-screen left
+            Waypoint { x: 530.0, y: 1100.0 }, // Exit south in correct lane
 
         ], false),
 
