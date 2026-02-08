@@ -223,6 +223,3 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
     lanes
 
 }
-
-
-

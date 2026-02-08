@@ -17,5 +17,4 @@ pub mod rendering;
 pub use types::{Direction, CollisionStatus, WarningState};
 pub use car::Car;
 pub use car_controller::Carcontroller;
-pub use rendering::draw_grid;
-
+pub use rendering::{draw_grid, draw_final_stats};

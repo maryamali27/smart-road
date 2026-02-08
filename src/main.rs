@@ -8,7 +8,7 @@ use sdl2::keyboard::Keycode;
 use sdl2::image::LoadTexture;
 use std::time::Duration;
 
-use smart_road::{Carcontroller, Direction, draw_grid};
+use smart_road::{Carcontroller, Direction, draw_grid, draw_final_stats};
 
 fn main() -> Result<(), String> {
     // Print control instructions
@@ -18,7 +18,7 @@ fn main() -> Result<(), String> {
     println!("- R: Random vehicle spawn");
     println!("- G: Toggle grid display");
     println!("- H: Show/hide collision boundaries");
-    println!("- ESC: Exit simulation");
+    println!("- ESC: Show statistics (press again to exit, any other key to resume)");
     println!("====================================\n");
 
     // Initialize SDL2
@@ -45,6 +45,7 @@ fn main() -> Result<(), String> {
 
     // Debug toggles
     let mut show_grid = false;
+    let mut showing_stats = false;
 
     // Timing
     let mut last_frame = std::time::Instant::now();
@@ -55,21 +56,35 @@ fn main() -> Result<(), String> {
         // Handle events
         for event in event_pump.poll_iter() {
             match event {
-                Event::Quit { .. }
-                | Event::KeyDown {
+                Event::Quit { .. } => break 'running,
+                Event::KeyDown {
                     keycode: Some(Keycode::Escape),
                     ..
-                } => break 'running,
+                } => {
+                    if !showing_stats {
+                        showing_stats = true;
+                    } else {
+                        break 'running;
+                    }
+                },
                 Event::KeyDown { keycode: Some(key), .. } => {
-                    match key {
-                        Keycode::Up => car_controller.spawn_car_in_direction(Direction::North),
-                        Keycode::Down => car_controller.spawn_car_in_direction(Direction::South),
-                        Keycode::Left => car_controller.spawn_car_in_direction(Direction::West),
-                        Keycode::Right => car_controller.spawn_car_in_direction(Direction::East),
-                        Keycode::R => car_controller.spawn_car_random(),
-                        Keycode::G => show_grid = !show_grid,
-                        Keycode::H => car_controller.toggle_hitboxes(),
-                        _ => {}
+                    if showing_stats {
+                        if key == Keycode::Escape {
+                            break 'running;
+                        } else {
+                            showing_stats = false;
+                        }
+                    } else {
+                        match key {
+                            Keycode::Up => car_controller.spawn_car_in_direction(Direction::North),
+                            Keycode::Down => car_controller.spawn_car_in_direction(Direction::South),
+                            Keycode::Left => car_controller.spawn_car_in_direction(Direction::West),
+                            Keycode::Right => car_controller.spawn_car_in_direction(Direction::East),
+                            Keycode::R => car_controller.spawn_car_random(),
+                            Keycode::G => show_grid = !show_grid,
+                            Keycode::H => car_controller.toggle_hitboxes(),
+                            _ => {}
+                        }
                     }
                 }
                 _ => {}
@@ -80,17 +95,25 @@ fn main() -> Result<(), String> {
         let dt = last_frame.elapsed().as_secs_f32();
         last_frame = std::time::Instant::now();
 
-        // Update all cars
-        car_controller.update_all(dt);
+        if !showing_stats {
+            // Update all cars
+            car_controller.update_all(dt);
+        }
 
         // Render
         canvas.clear();
         canvas.copy(&bg_texture, None, None)?;
-        car_controller.render_all(&mut canvas)?;
-        car_controller.draw_collision_indicators(&mut canvas)?;
         
-        if show_grid {
-            draw_grid(&mut canvas)?;
+        if !showing_stats {
+            car_controller.render_all(&mut canvas)?;
+            car_controller.draw_collision_indicators(&mut canvas)?;
+            
+            if show_grid {
+                draw_grid(&mut canvas)?;
+            }
+        } else {
+            // Draw final statistics screen
+            draw_final_stats(&mut canvas, &car_controller)?;
         }
         
         canvas.present();
