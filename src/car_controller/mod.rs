@@ -1,401 +1,242 @@
-// Car controller handles spawning, updating, and collision detection
-
-
+//! Car Controller Module
+//! 
+//! Handles the core simulation logic for vehicle management, collision detection,
+//! and traffic flow optimization in the smart road intersection simulation.
 
 use std::collections::HashMap;
+use crate::{
+    car::Car,
+    collision::ConflictDetector,
+    lanes::create_directional_lanes,
+    path::Path,
+    radar::RadarSystem,
+    types::{Direction, WarningState}
+};
 
-use crate::car::Car;
-
-use crate::collision::ConflictDetector;
-
-use crate::lanes::create_directional_lanes;
-
-use crate::path::Path;
-
-use crate::radar::RadarSystem;
-
-use crate::types::{Direction, WarningState};
-
-
-
+// Internal modules
 mod collision;
-
 mod conflict;
-
 mod priority;
-
 mod spacing;
-
 mod path;
-
 mod emergency;
-
 mod predictive;
-
 mod stats;
 
-
-
-// Re-export internal modules (methods are accessed via impl blocks)
-
-
-
+/// Main controller for managing vehicles in the simulation
 pub struct Carcontroller<'a> {
-
+    /// List of active vehicles in the simulation
     pub cars: Vec<Car>,
-
+    
+    /// Texture used for rendering vehicles
     pub car_texture: &'a sdl2::render::Texture<'a>,
-
+    
+    /// Lane definitions for each direction
     pub lanes: HashMap<Direction, Vec<Path>>,
-
+    
+    /// Simulation State
     pub next_car_id: u32,
-
     pub max_cars: usize,
-
     pub total_collisions: u32,
-
     pub total_near_misses: u32,
-
     pub collision_pairs: Vec<(u32, u32)>,
-
-    pub active_collision_pairs: Vec<(u32, u32)>,  // Track currently colliding pairs
-
+    pub active_collision_pairs: Vec<(u32, u32)>,
+    
+    /// Detection Systems
     pub radar_system: RadarSystem,
-
     pub conflict_detector: ConflictDetector,
-
     pub show_hitboxes: bool,
-
-    // Speed statistics
-
+    
+    /// Performance Metrics
     pub min_speed: f32,
-
     pub max_speed: f32,
-
     pub total_speed_sum: f32,
-
     pub speed_sample_count: u32,
-
-    // Crossing time statistics
-
+    
+    /// Intersection Statistics
     pub min_crossing_time: f32,
-
     pub max_crossing_time: f32,
-
-    // Intersection capacity management
-
+    
+    /// Traffic Management
     pub intersection_capacity: usize,
+    
+    /// Spawn Control
+    pub last_spawn_instant: Option<std::time::Instant>,
+    pub min_spawn_interval: std::time::Duration,
+    
+    /// Priority System
+    pub active_priority_car: Option<u32>,
+    
+    /// Deadlock Resolution
+    pub priority_boost_flip_count: u32,
+    pub last_priority_car: Option<u32>,
+    pub deadlock_detected: bool,
 
-	// Spawn rate limiting
-
-	pub last_spawn_instant: Option<std::time::Instant>,
-
-	pub min_spawn_interval: std::time::Duration,
-
-	// Conflict resolution: track which car is currently allowed to proceed
-
-	pub active_priority_car: Option<u32>, // Car ID that's currently allowed to proceed
-
-	// Deadlock detection and resolution
-
-	pub priority_boost_flip_count: u32, // Count of times priority car lost/gained boost
-
-	pub last_priority_car: Option<u32>, // Last priority car to track flips
-
-	pub deadlock_detected: bool, // True when deadlock is detected
-
-	// Entry rate limiting
-
-	pub last_entry_time: Option<f32>, // Time when last car entered intersection (game time, not system time)
-
-	pub game_time: f32, // Accumulated game time (dt summed)
-
+    /// Timing Control
+    pub last_entry_time: Option<f32>,
+    /// Total accumulated game time (seconds)
+    pub game_time: f32,
 }
-
-
 
 impl<'a> Carcontroller<'a> {
 
     // Entry rate limiting: minimum time (in seconds) between cars entering the intersection
-
-    const ENTRY_RATE_LIMIT_SECONDS: f32 = 0.05;
+    const ENTRY_RATE_LIMIT_SECONDS: f32 = 0.5; // Increased from 0.05 to 0.5 for smoother flow
+    
+    // Maximum number of cars allowed in the intersection
+    const MAX_INTERSECTION_CARS: usize = 6; // Increased from 4 to 6 for better throughput
 
     
 
+    /// Creates a new Carcontroller with default settings
+    /// 
+    /// # Arguments
+    /// * `car_texture` - The texture to use for rendering cars
     pub fn new(car_texture: &'a sdl2::render::Texture<'a>) -> Self {
-
         Self {
-
+            // Core components
             cars: Vec::new(),
-
             car_texture,
-
             lanes: create_directional_lanes(),
-
+            
+            // Simulation state
             next_car_id: 0,
-
             max_cars: 50,
-
             total_collisions: 0,
-
             total_near_misses: 0,
-
             collision_pairs: Vec::new(),
-
             active_collision_pairs: Vec::new(),
-
+            
+            // Detection systems
             radar_system: RadarSystem::new(),
-
             conflict_detector: ConflictDetector::new(1.0),
-
             show_hitboxes: false,
-
-            // Initialize speed statistics
-
+            
+            // Performance metrics
             min_speed: f32::INFINITY,
-
             max_speed: 0.0,
-
             total_speed_sum: 0.0,
-
             speed_sample_count: 0,
-
-            // Initialize crossing time statistics
-
+            
+            // Intersection statistics
             min_crossing_time: f32::INFINITY,
-
             max_crossing_time: 0.0,
-
-            // Intersection capacity management
-
-            intersection_capacity: 4,
-
-			// Spawn rate limiting
-
-			last_spawn_instant: None,
-
-			min_spawn_interval: std::time::Duration::from_millis(333), // 4 cars per second
-
-			// Conflict resolution: track which car is currently allowed to proceed
-
-			active_priority_car: None,
-
-			// Deadlock detection and resolution
-
-			priority_boost_flip_count: 0,
-
-			last_priority_car: None,
-
-			deadlock_detected: false,
-
-			// Entry rate limiting
-
-			last_entry_time: None,
-
-			game_time: 0.0,
-
+            
+            // Traffic management
+            intersection_capacity: Self::MAX_INTERSECTION_CARS,
+            
+            // Spawn control
+            last_spawn_instant: None,
+            min_spawn_interval: std::time::Duration::from_millis(500), // ~2 cars per second for smoother flow
+            
+            // Priority system
+            active_priority_car: None,
+            
+            // Deadlock resolution
+            priority_boost_flip_count: 0,
+            last_priority_car: None,
+            deadlock_detected: false,
+            
+            // Timing control
+            last_entry_time: None,
+            game_time: 0.0,
         }
-
     }
 
     
 
+    /// Adds a new car to the simulation if there's room
+    /// 
+    /// # Arguments
+    /// * `car` - The car to add to the simulation
     fn add_car(&mut self, car: Car) {
-
         if self.cars.len() < self.max_cars {
-
             self.cars.push(car);
-
         }
-
     }
 
-    
-
+    /// Spawns a new car in the specified direction if conditions are met
+    /// 
+    /// # Arguments
+    /// * `direction` - The direction from which the car will enter the intersection
     pub fn spawn_car_in_direction(&mut self, direction: Direction) {
-
-		if self.cars.len() >= self.max_cars {
-
+        // Check if we've reached the maximum number of cars
+        if self.cars.len() >= self.max_cars {
             return;
-
         }
 
-
-
-		// Enforce global spawn rate limit (max 2 per second)
-
-		let now = std::time::Instant::now();
-
-		if let Some(last) = self.last_spawn_instant {
-
-			if now.duration_since(last) < self.min_spawn_interval {
-
-				return;
-
-			}
-
-		}
-
-        
-
-        if let Some(lanes) = self.lanes.get(&direction) {
-
-            let lane_index = (self.next_car_id as usize) % 3;
-
-            let path = lanes[lane_index].clone();
-
-            let start_pos = (path.waypoints()[0].x, path.waypoints()[0].y);
-
-            // Use 100.0 to match v_max in SpeedController (was 150.0 which exceeded v_max causing issues)
-
-            let car = Car::new(self.next_car_id, start_pos, path, 100.0);
-
-			println!("Spawned car {} at pos ({:.1}, {:.1}) in direction {:?}", self.next_car_id, start_pos.0, start_pos.1, direction);
-
-			self.add_car(car);
-
-			self.last_spawn_instant = Some(now);
-
-            self.next_car_id += 1;
-
-        }
-
-    }
-
-    
-
-	pub fn spawn_car_random(&mut self) {
-
-        let directions = [Direction::North, Direction::South, Direction::East, Direction::West];
-
-        let direction = directions[self.next_car_id as usize % 4];
-
-        self.spawn_car_in_direction(direction);
-
-    }
-
-    
-
-    pub fn update_all(&mut self, dt: f32) {
-
-        self.cars.retain(|car| car.active);
-
-        
-
-        // Update game time (accumulated dt)
-
-        self.game_time += dt;
-
-        
-
-        // Track intersection entry times and when cars have passed through
-
-        for car in &mut self.cars {
-
-            if car.active {
-
-                if self.radar_system.is_in_intersection(car.pos) {
-
-                    if car.intersection_entry_time == 0.0 {
-
-                        // Car just entered intersection - record entry time (use game time, not system time)
-
-                        car.intersection_entry_time = self.game_time;
-
-                        car.has_passed_intersection = false;
-
-                        // Record entry time for rate limiting
-
-                        self.last_entry_time = Some(self.game_time);
-
-                        println!("ENTRY: Car {} entered intersection at game time {:.2}s", car.id, self.game_time);
-
-                    }
-
-                } else if car.intersection_entry_time > 0.0 {
-
-                    // Car just exited intersection - calculate crossing time
-
-                    let crossing_time = self.game_time - car.intersection_entry_time;
-
-                    if crossing_time > 0.0 {
-
-                        // Update min and max crossing times
-
-                        self.min_crossing_time = self.min_crossing_time.min(crossing_time);
-
-                        self.max_crossing_time = self.max_crossing_time.max(crossing_time);
-
-                        println!("EXIT: Car {} exited intersection after {:.2}s", car.id, crossing_time);
-
-                    }
-
-                    
-
-                    if !car.has_passed_intersection {
-
-                        car.has_passed_intersection = true;
-
-                    }
-
-                    car.intersection_entry_time = 0.0;
-
-                    
-
-                    if Some(car.id) == self.active_priority_car {
-
-                        self.active_priority_car = None;
-
-                    }
-
-                    
-
-                    if car.is_yielding {
-
-                        car.is_yielding = false;
-
-                        car.warning_state = WarningState::None;
-
-                        car.conflict_distance = f32::INFINITY;
-
-                    }
-
-                    
-
-                    if car.has_priority_boost {
-
-                        car.has_priority_boost = false;
-
-                        car.speed_controller.v_max = 100.0;
-
-                        car.speed_controller.v_target = car.speed_controller.v_target.min(100.0);
-
-                        println!("PRIORITY BOOST REMOVED: Car {} lost boost (left intersection)", car.id);
-
-                    }
-
-                    
-
-                    if car.has_predictive_adjustment {
-
-                        car.has_predictive_adjustment = false;
-
-                        car.speed_controller.v_target = 100.0;
-
-                        println!("PREDICTIVE ADJUSTMENT RESET: Car {} reset to normal speed (left intersection)", car.id);
-
-                    }
-
-                }
-
+        // Enforce spawn rate limiting
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last_spawn_instant {
+            if now.duration_since(last) < self.min_spawn_interval {
+                return;
             }
-
         }
 
+        // Get the appropriate lane for this car
+        if let Some(lanes) = self.lanes.get(&direction) {
+            // Distribute cars across available lanes (3 lanes per direction)
+            let lane_index = (self.next_car_id as usize) % 3;
+            let path = lanes[lane_index].clone();
+            
+            // Get starting position from the first waypoint
+            let start_pos = (path.waypoints()[0].x, path.waypoints()[0].y);
+            
+            // Create new car with initial speed of 100.0 (matching SpeedController's v_max)
+            let car = Car::new(self.next_car_id, start_pos, path, 100.0);
+            
+            // Log the spawn
+            println!(
+                "Spawned car {} at pos ({:.1}, {:.1}) in direction {:?}", 
+                self.next_car_id, start_pos.0, start_pos.1, direction
+            );
+            
+            // Add the car and update state
+            self.add_car(car);
+            self.last_spawn_instant = Some(now);
+            self.next_car_id += 1;
+        }
+    }
+
+    
+
+    /// Spawns a new car in a random direction
+    /// 
+    /// The direction is determined based on the next car ID to ensure even distribution
+    pub fn spawn_car_random(&mut self) {
+        let directions = [
+            Direction::North, 
+            Direction::South, 
+            Direction::East, 
+            Direction::West
+        ];
         
+        // Use car ID to determine direction for predictable distribution
+        let direction = directions[self.next_car_id as usize % directions.len()];
+        self.spawn_car_in_direction(direction);
+    }
 
+    
+
+    /// Updates all cars in the simulation
+    /// 
+    /// # Arguments
+    /// * `dt` - The time delta since the last update in seconds
+    pub fn update_all(&mut self, dt: f32) {
+        // Remove inactive cars
+        self.cars.retain(|car| car.active);
+        
+        // Update game time
+        self.game_time += dt;
+        
+        // Update car speed statistics
+        self.update_speed_stats();
+        
+        // Update radar and detect conflicts
         self.radar_system.detect_cars(&self.cars);
-
+        let conflicts = self.radar_system.detect_conflicts(
+            self.conflict_detector.prediction_time
+        );
         
 
         let conflicts = self.radar_system.detect_conflicts(self.conflict_detector.prediction_time);
@@ -1726,12 +1567,18 @@ impl<'a> Carcontroller<'a> {
 
                                     
 
-                                    // Layer 5: DWA for optimal speed selection
-
-                                    if let Some(best_speed) = self.cars[i].find_best_speed(dt, &all_cars_data) {
-
-                                        self.cars[i].apply_dwa_speed(&best_speed, dt);
-
+                                    // Layer 5: DWA for optimal speed selection with smoother transitions
+                                    if let Some(best_speed_candidate) = self.cars[i].find_best_speed(dt, &all_cars_data) {
+                                        // Apply smoother speed transitions using a moving average
+                                        let current_speed = self.cars[i].speed_controller.get_speed();
+                                        let new_speed = current_speed * 0.7 + best_speed_candidate.speed * 0.3; // Smoothing factor
+                                        self.cars[i].speed_controller.v_target = new_speed.max(0.0);
+                                        
+                                        // Check if car is near intersection and limit acceleration
+                                        let distance = self.radar_system.calculate_distance_to_conflict(self.cars[i].pos);
+                                        if distance < 200.0 && new_speed > current_speed && !self.cars[i].is_in_intersection() {
+                                            self.cars[i].speed_controller.v_target = current_speed * 1.05; // Limit acceleration when approaching
+                                        }
                                     }
 
                                 } else if spacing_applied {

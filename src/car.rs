@@ -1,7 +1,7 @@
 // Car entity with movement and collision tracking
 
 use crate::collision::Hitbox;
-use crate::path::Path;
+use crate::path::{Path, Waypoint};
 use crate::speed_controller::SpeedController;
 use crate::types::{CollisionStatus, WarningState, NEAR_MISS_RADIUS, DynamicWindow, SpeedCandidate};
 
@@ -85,6 +85,49 @@ impl Car {
         }
     }
     
+    // Check if car is at a white line stop point
+    fn is_at_white_line(&self, target: &Waypoint) -> bool {
+        // Define white line positions (adjust these based on your road layout)
+        let white_line_positions = [
+            (500.0, 300.0, 500.0, 700.0),  // Top horizontal line
+            (500.0, 500.0, 1000.0, 500.0), // Right vertical line
+            (500.0, 500.0, 0.0, 500.0),    // Left vertical line
+            (500.0, 700.0, 500.0, 1000.0), // Bottom horizontal line
+        ];
+
+        // Check if the line between current position and target crosses any white line
+        for line in &white_line_positions {
+            if let Some((ix, iy)) = Self::line_intersection(
+                self.pos.0, self.pos.1, target.x, target.y,
+                line.0, line.1, line.2, line.3
+            ) {
+                // If we're very close to the intersection point, we're at the white line
+                let dx = ix - self.pos.0;
+                let dy = iy - self.pos.1;
+                return (dx * dx + dy * dy).sqrt() < 5.0;
+            }
+        }
+        false
+    }
+
+    // Helper function to find intersection between two line segments
+    fn line_intersection(x1: f32, y1: f32, x2: f32, y2: f32, 
+                        x3: f32, y3: f32, x4: f32, y4: f32) -> Option<(f32, f32)> {
+        let denominator = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+        if denominator.abs() < 1e-10 {
+            return None; // Lines are parallel or coincident
+        }
+        
+        let t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denominator;
+        let u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denominator;
+        
+        if t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0 {
+            Some((x1 + t * (x2 - x1), y1 + t * (y2 - y1)))
+        } else {
+            None
+        }
+    }
+
     pub fn update(&mut self, dt: f32) {
         if !self.active || self.path.is_complete() {
             return;
@@ -101,10 +144,29 @@ impl Car {
                     return;
                 }
             } else {
+                // Check if we're at a white line and should stop
+                if self.is_at_white_line(target) {
+                    self.speed_controller.v_target = 0.0;
+                }
+                
                 // Use the new yielding speed controller based on warning state
                 self.speed_controller.update_with_yield(dt, self.warning_state);
                 let move_distance = self.speed_controller.get_speed() * dt;
-                let move_ratio = (move_distance / distance).min(1.0);
+                
+                // Don't overshoot the white line
+                let move_ratio = if self.speed_controller.v_target == 0.0 {
+                    // If we're stopping at a white line, move exactly to it
+                    let target_distance = (target.x - self.pos.0).powi(2) + (target.y - self.pos.1).powi(2);
+                    if move_distance.powi(2) >= target_distance {
+                        // We've reached the white line
+                        self.speed_controller.v_target = 0.0;
+                        1.0
+                    } else {
+                        move_distance / distance
+                    }
+                } else {
+                    (move_distance / distance).min(1.0)
+                };
                 
                 let distance_moved = move_ratio * distance;
                 self.s_now += distance_moved;

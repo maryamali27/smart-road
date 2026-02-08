@@ -16,7 +16,7 @@ impl SpeedController {
     pub fn new(initial_speed: f32) -> Self {
         Self {
             v_min: 0.0,
-            v_max: 100.0,
+            v_max: 180.0,
             a_accel: 100.0,
             a_brake: -1800.0, // Increased braking for faster stops to prevent stacking
             v_target: initial_speed,
