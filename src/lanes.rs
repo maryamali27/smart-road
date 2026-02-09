@@ -18,49 +18,47 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
     
 
-    // North direction (South to North) - Up arrow
+    // North direction (enters from bottom visually) - Up arrow
 
     let north_lanes = vec![
 
-        // left turn 
-
-        Path::new(vec![
-
-            Waypoint { x: 480.0, y: -100.0 },
-
-            Waypoint { x: 480.0, y: 680.0 },
-
-            Waypoint { x: -100.0, y: 680.0 }, 
-
-        ], false),
-
-        
-
-        // straight path
-
-        Path::new(vec![
-
-            Waypoint { x: 530.0, y: -100.0 },
-
-            Waypoint { x: 530.0, y: 100.0 },
-
-            Waypoint { x: 530.0, y: 1100.0 }, 
-
-        ], false),
-
-        
-
-        // right turn
+        // left turn (leftmost lane, x=430, exits west into bottom west lane)
 
         Path::new(vec![
 
             Waypoint { x: 430.0, y: -100.0 },
 
-            Waypoint { x: 430.0, y: 520.0 },
+            Waypoint { x: 430.0, y: 630.0 },
 
-            Waypoint { x: 1200.0, y: 520.0 },
+            Waypoint { x: -100.0, y: 630.0 },
+
+        ], false),
 
 
+
+        // straight path (middle lane, x=480)
+
+        Path::new(vec![
+
+            Waypoint { x: 480.0, y: -100.0 },
+
+            Waypoint { x: 480.0, y: 100.0 },
+
+            Waypoint { x: 480.0, y: 1100.0 },
+
+        ], false),
+
+
+
+        // right turn (rightmost lane, x=530, exits east into bottom east lane)
+
+        Path::new(vec![
+
+            Waypoint { x: 530.0, y: -100.0 },
+
+            Waypoint { x: 530.0, y: 470.0 },
+
+            Waypoint { x: 1200.0, y: 470.0 },
 
         ], false),
 
@@ -70,25 +68,25 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
     
 
-    // South direction (North to South) - Down arrow
+    // South direction (enters from top visually) - Down arrow
 
     let south_lanes = vec![
 
-        // right turn
+        // right turn (leftmost lane, x=270, exits west into top west lane)
 
         Path::new(vec![
 
             Waypoint { x: 270.0, y: 1100.0 },
 
-            Waypoint { x: 270.0, y: 680.0 },
+            Waypoint { x: 270.0, y: 740.0 },
 
-            Waypoint { x: -100.0, y: 680.0 }, 
+            Waypoint { x: -100.0, y: 740.0 },
 
         ], false),
 
-        
 
-        // straight
+
+        // straight (middle lane, x=320)
 
         Path::new(vec![
 
@@ -96,21 +94,21 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 320.0, y: 500.0 },
 
-            Waypoint { x: 320.0, y: -100.0 }, 
+            Waypoint { x: 320.0, y: -100.0 },
 
         ], false),
 
-        
 
-        // left turn
+
+        // left turn (rightmost lane, x=370, exits east into top east lane)
 
         Path::new(vec![
 
             Waypoint { x: 370.0, y: 1100.0 },
 
-            Waypoint { x: 370.0, y: 520.0 },
+            Waypoint { x: 370.0, y: 570.0 },
 
-            Waypoint { x: 1100.0, y: 520.0 }, 
+            Waypoint { x: 1100.0, y: 570.0 },
 
         ], false),
 
@@ -158,9 +156,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: -100.0, y: 470.0 }, // Start off-screen left
 
-            Waypoint { x: 370.0, y: 470.0 },  // Enter screen, curve up
+            Waypoint { x: 270.0, y: 470.0 },  // Turn point
 
-            Waypoint { x: 370.0, y: -100.0 }, // Exit north in correct lane
+            Waypoint { x: 270.0, y: -100.0 }, // Exit south at x=270
 
         ], false),
 
@@ -180,9 +178,9 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
             Waypoint { x: 1100.0, y: 630.0 }, // Start off-screen right
 
-            Waypoint { x: 270.0, y: 630.0 },  // Enter screen
+            Waypoint { x: 370.0, y: 630.0 },  // Turn point
 
-            Waypoint { x: 270.0, y: -100.0 }, // Exit north in correct lane
+            Waypoint { x: 370.0, y: -100.0 }, // Exit south at x=370
 
         ], false),
 
