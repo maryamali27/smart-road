@@ -1496,9 +1496,11 @@ impl<'a> Carcontroller<'a> {
 
                                     
 
-                                    if yielding_car_too_close {
+                                    if yielding_car_too_close && !self.cars[i].emergency_override_active {
 
                                         // Yielding car too close - stop priority car to prevent collision
+                                        // BUT skip this if car has emergency override (the override exists
+                                        // precisely to force the car through a deadlock)
 
                                         self.cars[i].speed_controller.v_target = 0.0;
 

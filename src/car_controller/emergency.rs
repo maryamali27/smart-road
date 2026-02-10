@@ -94,15 +94,28 @@ impl<'a> Carcontroller<'a> {
                 car.emergency_override_timer = 3.0;
             }
 
-            // The other car yields but keeps moving at reduced speed to clear the intersection.
-            // Stopping it would cause a deadlock if it's in the selected car's path.
+            // The other car yields but keeps moving to clear the intersection.
             let other_car_id = if selected_car_id == car1_id { car2_id } else { car1_id };
+            let mutual_block = car1_blocks_car2 && car2_blocks_car1;
             if let Some(car) = self.cars.iter_mut().find(|c| c.id == other_car_id) {
-                car.is_yielding = true;
                 car.emergency_brake_active = false;
                 car.has_priority_boost = false;
-                // Keep moving at reduced speed instead of full stop
-                car.speed_controller.v_target = 40.0;
+
+                if mutual_block {
+                    // Mutual blocking: both cars' paths go through each other.
+                    // The yielding car ALSO needs override so its emergency braking
+                    // doesn't re-stop it when the selected car approaches.
+                    // Both move on their crossing paths — selected fast, other slow.
+                    car.is_yielding = false;
+                    car.emergency_override_active = true;
+                    car.emergency_override_timer = 2.0;
+                    car.speed_controller.v_target = 50.0;
+                } else {
+                    // One-way block: yielding car is not in selected car's path.
+                    // Just yield at reduced speed.
+                    car.is_yielding = true;
+                    car.speed_controller.v_target = 40.0;
+                }
             }
         }
 
