@@ -42,6 +42,7 @@ pub struct Car {
     pub original_speed_before_prediction: f32, // Original speed before predictive adjustment
     pub emergency_override_active: bool, // True if car was selected by emergency resolution (overrides emergency brake)
     pub emergency_override_timer: f32, // Timer for how long emergency override lasts
+    pub forced_yield_timer: f32, // Time remaining for forced yield hold (prevents premature release)
 }
 
 impl Car {
@@ -69,7 +70,7 @@ impl Car {
             avoidance_vectors: Vec::new(),
             emergency_brake_active: false,
             time_to_collision: f32::INFINITY,
-            emergency_brake_threshold: 1.0,
+            emergency_brake_threshold: 0.8,
             is_stopped_car_ahead: false,
             priority: id,
             dynamic_window: DynamicWindow::new(),
@@ -82,6 +83,7 @@ impl Car {
             original_speed_before_prediction: initial_speed,
             emergency_override_active: false,
             emergency_override_timer: 0.0,
+            forced_yield_timer: 0.0,
         }
     }
     
@@ -341,7 +343,7 @@ impl Car {
         for &(other_id, other_pos, other_speed, other_priority) in other_cars {
             if other_id != self.id {
                 let distance = self.distance_to_position(other_pos);
-                if distance < 150.0 {  // Increased detection range
+                if distance < 100.0 {  // Detection range
                     let my_speed = self.speed_controller.get_speed();
                     
                     // Calculate vector from me to other car
@@ -354,11 +356,10 @@ impl Car {
                         // Check if I'm heading toward the other car (dot product)
                         let dot = my_direction.0 * to_other.0 + my_direction.1 * to_other.1;
                         
-                        // CRITICAL FIX: Always brake for STOPPED cars in your path (prevents collisions with stopped cars)
-                        // Increased detection range for stopped cars to 120px (was 80px)
-                        let stopped_car_ahead = other_speed < 1.0 && distance < 120.0 && dot > 0.3;
-                        
-                        // Only consider collision if heading somewhat toward each other (dot > 0.5 means < 60 degrees)
+                        // Stopped car detection: tighter angle to avoid false triggers on adjacent lanes
+                        let stopped_car_ahead = other_speed < 1.0 && distance < 55.0 && dot > 0.6;
+
+                        // Only consider collision if heading toward each other (dot > 0.5 means < 60 degrees)
                         if dot > 0.5 || stopped_car_ahead {
                             // Calculate closing velocity (how fast we're approaching)
                             // This is my speed component in the direction of the other car
@@ -426,11 +427,14 @@ impl Car {
 
 
     pub fn apply_emergency_brake(&mut self, dt: f32) {
-        // CRITICAL FIX: Stop completely if a stopped car is ahead, otherwise slow to 10.0
         if self.is_stopped_car_ahead {
-            // Stopped car ahead - MUST stop completely to avoid collision
-            self.speed_controller.v_target = 0.0;
-            println!("EMERGENCY STOP: Car {} stopping completely for stopped car ahead", self.id);
+            // Stopped car ahead - slow to crawl (full stop only if very close)
+            let distance_to_nearest = self.time_to_collision * self.speed_controller.get_speed().max(1.0);
+            if distance_to_nearest < 35.0 {
+                self.speed_controller.v_target = 0.0;
+            } else {
+                self.speed_controller.v_target = 15.0;
+            }
         } else {
             // Moving car ahead - slow down significantly
             self.speed_controller.v_target = 10.0;
@@ -440,17 +444,15 @@ impl Car {
         // CRITICAL SAFETY FIX: If TTC is very low, reduce movement significantly to prevent collision
         // The car needs time to decelerate, so if collision is very close, minimize movement
         let current_speed = self.speed_controller.get_speed();
-        let movement_factor = if self.time_to_collision < 0.5 {
-            // Extremely close to collision - don't move at all
-            // This prevents collisions when TTC is critically low
+        let movement_factor = if self.time_to_collision < 0.4 {
+            // Extremely close - full stop
             0.0
+        } else if self.time_to_collision < 0.6 {
+            // Very close - heavy reduction
+            0.15
         } else if self.time_to_collision < 0.8 {
-            // Very close to collision - reduce movement by 90%
-            // This gives the car time to decelerate before collision
-            0.1
-        } else if self.time_to_collision < 1.0 {
-            // Close to collision - reduce movement by 70%
-            0.3
+            // Close - moderate reduction
+            0.4
         } else {
             // Normal emergency brake movement
             1.0

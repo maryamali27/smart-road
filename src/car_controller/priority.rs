@@ -34,7 +34,8 @@ impl<'a> Carcontroller<'a> {
             }
             
             // Only check cars that are in intersection and yielding
-            if !other_car.is_in_intersection() || !other_car.is_yielding {
+            let is_effectively_yielding = other_car.is_yielding || other_car.forced_yield_timer > 0.0;
+            if !other_car.is_in_intersection() || !is_effectively_yielding {
                 continue;
             }
             
@@ -43,16 +44,15 @@ impl<'a> Carcontroller<'a> {
             let dy = other_car.pos.1 - priority_car.pos.1;
             let distance = (dx * dx + dy * dy).sqrt();
             
-            // Only block if yielding car is very close (within 40px) AND in the path
-            // This prevents blocking priority car when yielding car is on a crossing path that won't collide
-            if distance < 40.0 {
-                // Check if yielding car is in the priority car's forward path
+            // Only block if yielding car is VERY close (within 35px collision risk) AND directly ahead
+            if distance < 35.0 {
                 let to_yielding = (dx / distance, dy / distance);
                 let dot = priority_dir.0 * to_yielding.0 + priority_dir.1 * to_yielding.1;
-                
-                // If yielding car is ahead (dot > 0.3 means within ~72 degrees), it's in the path
-                if dot > 0.3 {
-                    return false; // Yielding car in path - path not clear
+
+                // Only block if yielding car is directly in front (dot > 0.7 ≈ 45°)
+                // Wider angles mean the yielding car is off to the side and won't collide
+                if dot > 0.7 {
+                    return false; // Yielding car directly ahead and very close
                 }
             }
         }
@@ -85,10 +85,20 @@ impl<'a> Carcontroller<'a> {
             
             // If other car is ahead and close
             if dot > angle_threshold && distance < distance_threshold {
+                // If the blocking car is in the same lane and already ahead, allow the priority car to follow
+                // when it has an override (prevents repeated path-check logging for same-lane queues).
+                let same_lane_ahead = has_override
+                    && self.are_cars_aligned(priority_car, other_car)
+                    && self.calculate_car_separation(priority_car, other_car) > 15.0;
+                if same_lane_ahead {
+                    continue;
+                }
+
                 // CRITICAL FIX: Don't block priority car if the other car is yielding
                 // Yielding cars are stopped/slow because they're yielding TO the priority car
                 // They should not block the priority car's path
-                if other_car.is_yielding {
+                let other_is_effectively_yielding = other_car.is_yielding || other_car.forced_yield_timer > 0.0;
+                if other_is_effectively_yielding {
                     continue; // Skip yielding cars - they won't block priority car
                 }
                 

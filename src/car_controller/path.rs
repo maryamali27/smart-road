@@ -4,25 +4,22 @@ use crate::car::Car;
 impl<'a> Carcontroller<'a> {
     // Check if two cars are in the same lane (same path AND same direction AND laterally close)
     pub(crate) fn are_cars_aligned(&self, car1: &Car, car2: &Car) -> bool {
-        // CRITICAL FIX: First check if cars are on the same path (same lane)
-        // Compare waypoints to determine if they're on the same path
+        // CRITICAL FIX: First check if cars share the same base lane (spawn lane).
+        // Compare the first two waypoints which uniquely identify the lane entry segment.
         let waypoints1 = car1.path.waypoints();
         let waypoints2 = car2.path.waypoints();
-        
-        // If different number of waypoints, definitely different paths
-        if waypoints1.len() != waypoints2.len() {
+        if waypoints1.len() < 2 || waypoints2.len() < 2 {
             return false;
         }
-        
-        // Check if all waypoints match (with small tolerance for floating point)
-        let waypoint_tolerance = 1.0; // 1px tolerance
-        for (w1, w2) in waypoints1.iter().zip(waypoints2.iter()) {
-            let dx = (w1.x - w2.x).abs();
-            let dy = (w1.y - w2.y).abs();
-            if dx > waypoint_tolerance || dy > waypoint_tolerance {
-                // Different paths - not in same lane
-                return false;
-            }
+
+        let lane_tolerance = 2.0; // Slight tolerance for floating-point jitter
+        let lane_mismatch = (waypoints1[0].x - waypoints2[0].x).abs() > lane_tolerance
+            || (waypoints1[0].y - waypoints2[0].y).abs() > lane_tolerance
+            || (waypoints1[1].x - waypoints2[1].x).abs() > lane_tolerance
+            || (waypoints1[1].y - waypoints2[1].y).abs() > lane_tolerance;
+
+        if lane_mismatch {
+            return false;
         }
         
         // Cars are on the same path - now check direction and lateral alignment
@@ -63,6 +60,26 @@ impl<'a> Carcontroller<'a> {
         false
     }
     
+    // Estimate the remaining distance for a car to finish its path (used for lane-based emergency priority)
+    pub(crate) fn distance_to_path_completion(&self, car: &Car) -> f32 {
+        let waypoint_count = car.path.waypoints().len();
+        if waypoint_count == 0 || car.path.current_waypoint >= waypoint_count {
+            return 0.0;
+        }
+
+        let mut distance = 0.0;
+        let mut last_point = (car.pos.0, car.pos.1);
+
+        for waypoint in &car.path.waypoints()[car.path.current_waypoint..] {
+            let dx = waypoint.x - last_point.0;
+            let dy = waypoint.y - last_point.1;
+            distance += (dx * dx + dy * dy).sqrt();
+            last_point = (waypoint.x, waypoint.y);
+        }
+
+        distance
+    }
+
     // Calculate separation between two cars (returns actual distance)
     pub(crate) fn calculate_car_separation(&self, car1: &Car, car2: &Car) -> f32 {
         // Simple Euclidean distance calculation

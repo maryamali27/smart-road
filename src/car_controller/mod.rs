@@ -3,7 +3,7 @@
 //! Handles the core simulation logic for vehicle management, collision detection,
 //! and traffic flow optimization in the smart road intersection simulation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::{
     car::Car,
     collision::ConflictDetector,
@@ -73,18 +73,24 @@ pub struct Carcontroller<'a> {
     pub deadlock_detected: bool,
 
     /// Timing Control
-    pub last_entry_time: Option<f32>,
     /// Total accumulated game time (seconds)
     pub game_time: f32,
 }
 
 impl<'a> Carcontroller<'a> {
 
-    // Entry rate limiting: minimum time (in seconds) between cars entering the intersection
-    const ENTRY_RATE_LIMIT_SECONDS: f32 = 0.5; // Increased from 0.05 to 0.5 for smoother flow
-    
     // Maximum number of cars allowed in the intersection
     const MAX_INTERSECTION_CARS: usize = 6; // Increased from 4 to 6 for better throughput
+    const INTERSECTION_MIN_X: f32 = 325.0;
+    const INTERSECTION_MAX_X: f32 = 675.0;
+    const INTERSECTION_MIN_Y: f32 = 360.0;
+    const INTERSECTION_MAX_Y: f32 = 700.0;
+    const STOP_LINE_BUFFER: f32 = 6.0;
+    
+    // REMOVED: Entry rate limiting (ENTRY_RATE_LIMIT_SECONDS)
+    // Reason: Artificial serialization of traffic. The capacity limit (MAX_INTERSECTION_CARS)
+    // plus multi-layer safety systems (emergency braking, spacing, conflict detection, RVO, DWA)
+    // provide natural, physics-based flow without artificial delays that prevent efficient traffic merging.
 
     
 
@@ -138,7 +144,6 @@ impl<'a> Carcontroller<'a> {
             deadlock_detected: false,
             
             // Timing control
-            last_entry_time: None,
             game_time: 0.0,
         }
     }
@@ -277,6 +282,8 @@ impl<'a> Carcontroller<'a> {
 
                 && matches!(self.cars[i].warning_state, WarningState::Red)
 
+                && !self.cars[i].emergency_override_active
+
             {
 
                 hard_stopped[i] = true;
@@ -299,7 +306,7 @@ impl<'a> Carcontroller<'a> {
 
             for i in 0..self.cars.len() {
 
-                if !self.cars[i].active || hard_stopped[i] || !self.cars[i].is_in_intersection() {
+                if !self.cars[i].active || hard_stopped[i] || !self.cars[i].is_in_intersection() || self.cars[i].emergency_override_active {
 
                     continue;
 
@@ -317,7 +324,7 @@ impl<'a> Carcontroller<'a> {
 
                     let sep = self.calculate_car_separation(&self.cars[i], &self.cars[j]);
 
-                    if sep > 0.0 && sep < 150.0 { // ahead and close
+                    if sep > 0.0 && sep < 80.0 { // ahead and close - tightened from 150
 
                         should_stop = true;
 
@@ -555,33 +562,39 @@ impl<'a> Carcontroller<'a> {
 
         
 
-        // Track how many cars have entered the intersection this frame
+        // Cache lane signatures for each car (used for per-lane queuing logic)
+        let lane_signatures: Vec<Option<String>> = self
+            .cars
+            .iter()
+            .map(Self::lane_signature_key)
+            .collect();
 
-        // This prevents multiple cars from entering simultaneously
+        // Determine the oldest waiting car per lane so perpendicular flows can advance concurrently
+        let mut lane_oldest_waiting: HashMap<String, u32> = HashMap::new();
+        for (idx, car) in self.cars.iter().enumerate() {
+            if car.active
+                && !car.has_passed_intersection
+                && !car.is_in_intersection()
+                && self.is_approaching_intersection(car)
+            {
+                if let Some(key) = &lane_signatures[idx] {
+                    lane_oldest_waiting
+                        .entry(key.clone())
+                        .and_modify(|oldest| {
+                            if car.id < *oldest {
+                                *oldest = car.id;
+                            }
+                        })
+                        .or_insert(car.id);
+                }
+            }
+        }
+
+        // Track how many cars have entered the intersection this frame
 
         let mut cars_entered_this_frame = 0;
 
-        let mut cars_resumed_this_frame = 0;
-
-        
-
-        // Calculate time since last entry ONCE per frame (use game time, not system time)
-
-        let time_since_last_entry = if let Some(last_time) = self.last_entry_time {
-
-            let diff = self.game_time - last_time;
-
-            diff.max(0.0)
-
-        } else {
-
-            // No previous entry - allow first car to enter
-
-            Self::ENTRY_RATE_LIMIT_SECONDS
-
-        };
-
-        let rate_limit_passed = time_since_last_entry >= Self::ENTRY_RATE_LIMIT_SECONDS;
+        let mut lanes_resumed_this_frame: HashSet<String> = HashSet::new();
 
         
 
@@ -638,43 +651,16 @@ impl<'a> Carcontroller<'a> {
                     
 
                     let is_oldest_waiting = if is_approaching {
-
-                        // Check if this is the oldest car waiting
-
-                        let this_car_id = self.cars[i].id;
-
-                        let mut is_oldest = true;
-
-                        for j in 0..self.cars.len() {
-
-                            if i != j && self.cars[j].active 
-
-                                && !self.cars[j].has_passed_intersection 
-
-                                && !self.cars[j].is_in_intersection()
-
-                                && self.is_approaching_intersection(&self.cars[j]) {
-
-                                // Compare IDs - lower ID = older car
-
-                                if self.cars[j].id < this_car_id {
-
-                                    is_oldest = false;
-
-                                    break;
-
-                                }
-
-                            }
-
+                        if let Some(key) = &lane_signatures[i] {
+                            lane_oldest_waiting
+                                .get(key)
+                                .map(|oldest_id| *oldest_id == self.cars[i].id)
+                                .unwrap_or(false)
+                        } else {
+                            false
                         }
-
-                        is_oldest
-
                     } else {
-
                         false
-
                     };
 
                     
@@ -685,11 +671,11 @@ impl<'a> Carcontroller<'a> {
 
                     
 
-                    // Block entry if: capacity full OR rate limit not passed OR not oldest waiting OR entry blocked
+                    // Block entry if: capacity full OR not oldest waiting OR entry blocked
 
                     let is_approaching_and_blocked = is_approaching 
 
-                        && (intersection_full || !rate_limit_passed || !is_oldest_waiting || entry_blocked);
+                        && (intersection_full || !is_oldest_waiting || entry_blocked);
 
                     
 
@@ -703,13 +689,11 @@ impl<'a> Carcontroller<'a> {
 
                         unsafe {
 
-                            if (i == 0 || self.cars[i].id <= 2) && !rate_limit_passed && (self.game_time - LAST_LOG_GAME_TIME >= 1.0) {
+                            if (i == 0 || self.cars[i].id <= 2) && (self.game_time - LAST_LOG_GAME_TIME >= 1.0) {
 
-                                println!("ENTRY BLOCKED: Car {} - rate_limit: {}, oldest: {}, capacity_full: {}, entry_blocked: {}, time_since: {:.2}s, game_time: {:.2}s, last_entry: {:?}", 
+                                println!("ENTRY BLOCKED: Car {} - oldest: {}, capacity_full: {}, entry_blocked: {}, game_time: {:.2}s", 
 
-                                    self.cars[i].id, rate_limit_passed, is_oldest_waiting, intersection_full, entry_blocked, 
-
-                                    time_since_last_entry, self.game_time, self.last_entry_time);
+                                    self.cars[i].id, is_oldest_waiting, intersection_full, entry_blocked, self.game_time);
 
                                 LAST_LOG_GAME_TIME = self.game_time;
 
@@ -733,7 +717,7 @@ impl<'a> Carcontroller<'a> {
 
                                 // Car was stopped but can now proceed - resume it
 
-                                println!("RESUMING: Car {} can now proceed (rate limit passed, oldest, capacity available)", self.cars[i].id);
+                                println!("RESUMING: Car {} can now proceed (oldest in queue, capacity available)", self.cars[i].id);
 
                                 self.cars[i].speed_controller.v_target = self.cars[i].speed_controller.v_max;
 
@@ -810,22 +794,17 @@ impl<'a> Carcontroller<'a> {
                             };
 
                             
-
                             // Only resume if:
 
-                            // 1. ENTRY_RATE_LIMIT_SECONDS have passed since last entry (rate_limit_passed)
+                            // 1. This is the oldest car waiting (is_oldest_waiting)
 
-                            // 2. This is the oldest car waiting (is_oldest_waiting)
+                            // 2. There's space in the intersection (current_count < capacity)
 
-                            // 3. There's space in the intersection (current_count < capacity)
-
-                            // 4. Allowing this car wouldn't exceed capacity (current_count + cars_entered_this_frame < capacity)
+                            // 3. Allowing this car wouldn't exceed capacity (current_count + cars_entered_this_frame < capacity)
 
                             let is_active_priority = Some(self.cars[i].id) == self.active_priority_car;
 
-                            let can_enter = rate_limit_passed 
-
-                                && is_oldest_waiting
+                            let can_enter = is_oldest_waiting
 
                                 && current_count < self.intersection_capacity 
 
@@ -929,37 +908,31 @@ impl<'a> Carcontroller<'a> {
 
                                 // Only resume if it REALLY won't enter this frame even with target speed
 
-                                // AND we haven't already resumed any cars this frame (only ONE car can resume per frame)
+                                // AND no other car from the same lane has resumed this frame (prevents lane pileups)
 
-                                // AND rate limit passed (if approaching)
+                                if !would_enter_with_target_speed {
 
-                                if !would_enter_with_target_speed && cars_resumed_this_frame == 0 {
+                                    let lane_already_resumed = match &lane_signatures[i] {
+                                        Some(key) => lanes_resumed_this_frame.contains(key),
+                                        None => false,
+                                    };
 
-                                    // Check rate limit if approaching
-
-                                    if is_approaching && !rate_limit_passed {
-
-                                        // Approaching but rate limit not passed - keep stopped
-
-                                        self.cars[i].speed_controller.v_target = 0.0;
-
-                                        self.cars[i].speed_controller.update(dt);
-
+                                    if lane_already_resumed {
+                                        self.stop_at_line(i, dt);
                                         continue;
-
                                     }
 
-                                    // Safe to resume - won't enter this frame and no other cars resumed
-
-                                    cars_resumed_this_frame += 1;
+                                    if let Some(key) = &lane_signatures[i] {
+                                        lanes_resumed_this_frame.insert(key.clone());
+                                    }
 
                                     self.cars[i].speed_controller.v_target = self.cars[i].speed_controller.v_max;
 
                                 } else if would_enter_with_target_speed {
 
-                                    // Would enter with target speed - check rate limit and queue position
+                                    // Would enter with target speed - check queue position and capacity
 
-                                    if rate_limit_passed && is_oldest_waiting 
+                                    if is_oldest_waiting 
 
                                         && (current_count + cars_entered_this_frame < self.intersection_capacity || is_active_priority) {
 
@@ -969,7 +942,7 @@ impl<'a> Carcontroller<'a> {
 
                                     } else {
 
-                                        // Rate limit not passed, not oldest, or would exceed capacity - keep stopped
+                                        // Not oldest, or would exceed capacity - keep stopped
 
                                         self.cars[i].speed_controller.v_target = 0.0;
 
@@ -981,23 +954,9 @@ impl<'a> Carcontroller<'a> {
 
                                 } else {
 
-                                    // Another car already entered/resumed this frame - don't resume to prevent multiple entries
+                                    // Another car from this lane already resumed/entered this frame - hold position at the line
 
-                                    // let reason = if cars_entered_this_frame > 0 {
-
-                                    //     format!("another car already entered this frame, entries: {}", cars_entered_this_frame)
-
-                                    // } else {
-
-                                    //     format!("another car already resumed this frame, resumed: {}", cars_resumed_this_frame)
-
-                                    // };
-
-                                    //     self.cars[i].id, reason);
-
-                                    self.cars[i].speed_controller.v_target = 0.0;
-
-                                    self.cars[i].speed_controller.update(dt);
+                                    self.stop_at_line(i, dt);
 
                                     continue;
 
@@ -1847,6 +1806,140 @@ impl<'a> Carcontroller<'a> {
 
     }
 
+}
+
+impl<'a> Carcontroller<'a> {
+    /// Stable identifier for the lane a car occupies (based on its base path)
+    fn lane_signature_key(car: &Car) -> Option<String> {
+        let waypoints = car.path.waypoints();
+        if waypoints.len() < 2 {
+            return None;
+        }
+        let first = &waypoints[0];
+        let second = &waypoints[1];
+        Some(format!(
+            "{:.0}:{:.0}:{:.0}:{:.0}",
+            first.x, first.y, second.x, second.y
+        ))
+    }
+
+    /// Glide a car toward the stop line instead of freezing mid-lane
+    fn stop_at_line(&mut self, car_index: usize, dt: f32) {
+        if car_index >= self.cars.len() {
+            return;
+        }
+
+        let (dir_x, dir_y) = if let Some(target) = self.cars[car_index].path.get_current_target() {
+            (target.x - self.cars[car_index].pos.0, target.y - self.cars[car_index].pos.1)
+        } else {
+            (0.0, 0.0)
+        };
+
+        let stop_point = Self::project_stop_point(self.cars[car_index].pos, (dir_x, dir_y));
+
+        let car = &mut self.cars[car_index];
+        let current_speed = car.speed_controller.get_speed();
+        car.speed_controller.v_target = 0.0;
+        car.speed_controller.update(dt);
+
+        if let Some((stop_x, stop_y)) = stop_point {
+            let dx = stop_x - car.pos.0;
+            let dy = stop_y - car.pos.1;
+            let distance = (dx * dx + dy * dy).sqrt();
+
+            if distance > 0.5 {
+                let move_distance = current_speed.max(20.0) * dt;
+                let ratio = (move_distance / distance).min(1.0);
+                car.pos.0 += dx * ratio;
+                car.pos.1 += dy * ratio;
+            } else {
+                car.pos.0 = stop_x;
+                car.pos.1 = stop_y;
+            }
+        }
+    }
+
+    fn project_stop_point(
+        pos: (f32, f32),
+        direction: (f32, f32),
+    ) -> Option<(f32, f32)> {
+        let magnitude = (direction.0 * direction.0 + direction.1 * direction.1).sqrt();
+        if magnitude < 0.001 {
+            return None;
+        }
+
+        let unit_dir = (direction.0 / magnitude, direction.1 / magnitude);
+        let mut best_t = f32::INFINITY;
+
+        // Check intersections with both vertical and horizontal boundaries
+        let boundaries = [
+            (Self::INTERSECTION_MIN_X, Axis::Vertical),
+            (Self::INTERSECTION_MAX_X, Axis::Vertical),
+            (Self::INTERSECTION_MIN_Y, Axis::Horizontal),
+            (Self::INTERSECTION_MAX_Y, Axis::Horizontal),
+        ];
+
+        for (boundary, axis) in boundaries {
+            let candidate = match axis {
+                Axis::Vertical => {
+                    if unit_dir.0.abs() < 0.001 {
+                        None
+                    } else {
+                        let t = (boundary - pos.0) / unit_dir.0;
+                        if t <= 0.0 {
+                            None
+                        } else {
+                            let y_hit = pos.1 + unit_dir.1 * t;
+                            if y_hit >= Self::INTERSECTION_MIN_Y && y_hit <= Self::INTERSECTION_MAX_Y {
+                                Some(t)
+                            } else {
+                                None
+                            }
+                        }
+                    }
+                }
+                Axis::Horizontal => {
+                    if unit_dir.1.abs() < 0.001 {
+                        None
+                    } else {
+                        let t = (boundary - pos.1) / unit_dir.1;
+                        if t <= 0.0 {
+                            None
+                        } else {
+                            let x_hit = pos.0 + unit_dir.0 * t;
+                            if x_hit >= Self::INTERSECTION_MIN_X && x_hit <= Self::INTERSECTION_MAX_X {
+                                Some(t)
+                            } else {
+                                None
+                            }
+                        }
+                    }
+                }
+            };
+
+            if let Some(t) = candidate {
+                if t < best_t {
+                    best_t = t;
+                }
+            }
+        }
+
+        if best_t.is_finite() {
+            let travel = (best_t - Self::STOP_LINE_BUFFER).max(0.0);
+            Some((
+                pos.0 + unit_dir.0 * travel,
+                pos.1 + unit_dir.1 * travel,
+            ))
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Copy, Clone)]
+enum Axis {
+    Vertical,
+    Horizontal,
 }
 
 
