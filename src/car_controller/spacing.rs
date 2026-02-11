@@ -13,7 +13,7 @@ impl<'a> Carcontroller<'a> {
         let (x, y) = car.pos;
         
         // Only consider cars very close to intersection boundary (stop closer)
-        let approaching_threshold = 80.0; // Reduced from 150 to 80 - cars stop much closer
+        let approaching_threshold = 65.0; // Balanced - enough room for entry sequencing
         
         // Only consider cars that are outside the intersection
         if x >= intersection_min_x && x <= intersection_max_x && y >= intersection_min_y && y <= intersection_max_y {
@@ -68,13 +68,21 @@ impl<'a> Carcontroller<'a> {
     pub(crate) fn apply_safe_spacing(&mut self, car_index: usize, dt: f32, cars_in_intersection_count: usize) {
         use crate::types::CAR_HEIGHT;
         
-        let minimum_center_distance = CAR_HEIGHT + 20.0; // 70px minimum (20px gap between cars)
-        let safe_following_distance = minimum_center_distance + 30.0; // 100px - stop before reaching minimum
+        let minimum_center_distance = CAR_HEIGHT + 10.0; // 50px minimum (10px edge gap, well above 30px collision radius)
+        let safe_following_distance = minimum_center_distance + 15.0; // 65px - tighter queue gaps
         
         let car = &self.cars[car_index];
         
         // Don't apply spacing if car has already passed through intersection
         if car.has_passed_intersection {
+            return;
+        }
+
+        // Don't stop cars with emergency override - they've been selected to proceed
+        if car.emergency_override_active {
+            let car = &mut self.cars[car_index];
+            car.speed_controller.v_target = car.speed_controller.v_max;
+            car.speed_controller.update(dt);
             return;
         }
         
@@ -92,9 +100,7 @@ impl<'a> Carcontroller<'a> {
                 // Add small threshold to account for movement this frame
                 let stop_threshold = 30.0;
                 if distance_to_intersection <= car.conflict_distance + stop_threshold {
-                    let car = &mut self.cars[car_index];
-                    car.speed_controller.v_target = 0.0;
-                    car.speed_controller.update(dt);
+                    self.stop_at_line(car_index, dt);
                     return;
                 }
             }
@@ -105,20 +111,20 @@ impl<'a> Carcontroller<'a> {
             if is_approaching && !car.is_in_intersection() {
                 let distance_to_intersection = self.radar_system.calculate_distance_to_conflict(car.pos);
                 // Stop when close to intersection boundary (safety margin)
-                let stop_distance = 50.0; // Stop 50px before intersection
+                let stop_distance = 12.0; // Hug the line without drifting into the box
                 if distance_to_intersection <= stop_distance {
-                    let car = &mut self.cars[car_index];
-                    car.speed_controller.v_target = 0.0;
-                    car.speed_controller.update(dt);
+                    self.stop_at_line(car_index, dt);
                     return;
                 }
             }
             
-            // Case 3: Car is already inside intersection and yielding (conflict_distance not set)
-            // Stop immediately to avoid reaching conflict point
+            // Case 3: Car is already inside intersection and yielding
+            // Keep moving at reduced speed to clear the intersection.
+            // Stopping inside causes deadlocks (blocks the car that's supposed to pass).
+            // Emergency braking still protects against actual collisions.
             if car.is_in_intersection() {
                 let car = &mut self.cars[car_index];
-                car.speed_controller.v_target = 0.0;
+                car.speed_controller.v_target = 40.0;
                 car.speed_controller.update(dt);
                 return;
             }
@@ -132,9 +138,7 @@ impl<'a> Carcontroller<'a> {
         
         if is_approaching && (intersection_full || is_yielding) {
             // Stop at intersection boundary
-            let car = &mut self.cars[car_index];
-            car.speed_controller.v_target = 0.0;
-            car.speed_controller.update(dt);
+            self.stop_at_line(car_index, dt);
             return;
         }
         
@@ -203,8 +207,18 @@ impl<'a> Carcontroller<'a> {
         }
         
         // Simulate entry: predict if entering would cause unsolvable conflict
-        // Get car's direction and speed
-        let car_speed = car.speed_controller.get_speed();
+        // Get car's direction and projected launch speed (waiting cars accelerate quickly)
+        let mut prediction_speed = car.speed_controller.get_speed();
+        let near_stop_line = distance_to_intersection < 90.0;
+        if near_stop_line {
+            let expected_launch = car
+                .speed_controller
+                .v_max
+                .max(car.base_speed)
+                .max(80.0);
+            prediction_speed = prediction_speed.max(expected_launch * 0.7);
+        }
+        prediction_speed = prediction_speed.max(10.0);
         let car_dir = if let Some(target) = car.path.get_current_target() {
             let dx = target.x - car.pos.0;
             let dy = target.y - car.pos.1;
@@ -219,10 +233,10 @@ impl<'a> Carcontroller<'a> {
         };
         
         // Project car's position when it enters intersection (0.5 seconds ahead)
-        let entry_time = distance_to_intersection / car_speed.max(1.0);
+        let entry_time = distance_to_intersection / prediction_speed;    
         let entry_pos = (
-            car.pos.0 + car_dir.0 * car_speed * entry_time,
-            car.pos.1 + car_dir.1 * car_speed * entry_time
+            car.pos.0 + car_dir.0 * prediction_speed * entry_time,
+            car.pos.1 + car_dir.1 * prediction_speed * entry_time
         );
         
         // Check for conflicts with cars already inside intersection
@@ -262,7 +276,7 @@ impl<'a> Carcontroller<'a> {
             let distance_at_entry = (dx * dx + dy * dy).sqrt();
             
             // Check if would be too close (would cause unsolvable conflict)
-            if distance_at_entry < 60.0 {
+            if distance_at_entry < 55.0 {
                 // Check priorities - if other car has higher priority AND is stopped/slow, block entry
                 if other_car.priority < car.priority && other_speed < 30.0 {
                    /* println!("ENTRY BLOCKED: Car {} waiting - would conflict with stopped higher-priority Car {} (dist: {:.1}px)", 
