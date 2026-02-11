@@ -89,10 +89,10 @@ impl Car {
     fn is_at_white_line(&self, target: &Waypoint) -> bool {
         // Define white line positions (adjust these based on your road layout)
         let white_line_positions = [
-            (500.0, 300.0, 500.0, 700.0),  // Top horizontal line
-            (500.0, 500.0, 1000.0, 500.0), // Right vertical line
-            (500.0, 500.0, 0.0, 500.0),    // Left vertical line
-            (500.0, 700.0, 500.0, 1000.0), // Bottom horizontal line
+            (400.0, 240.0, 400.0, 560.0),  // Top horizontal line
+            (400.0, 400.0, 800.0, 400.0), // Right vertical line
+            (400.0, 400.0, 0.0, 400.0),    // Left vertical line
+            (400.0, 560.0, 400.0, 800.0), // Bottom horizontal line
         ];
 
         // Check if the line between current position and target crosses any white line
@@ -307,11 +307,11 @@ impl Car {
     // Check if car is inside the intersection area
     pub fn is_in_intersection(&self) -> bool {
         // Define intersection boundaries - MUST match RadarSystem bounds!
-        // RadarSystem uses (325.0, 360.0, 675.0, 700.0)
-        let intersection_min_x = 325.0;
-        let intersection_max_x = 675.0;
-        let intersection_min_y = 360.0;
-        let intersection_max_y = 700.0;
+        // RadarSystem uses (260.0, 288.0, 540.0, 560.0)
+        let intersection_min_x = 260.0;
+        let intersection_max_x = 540.0;
+        let intersection_min_y = 288.0;
+        let intersection_max_y = 560.0;
         
         self.pos.0 >= intersection_min_x && 
         self.pos.0 <= intersection_max_x && 
@@ -622,10 +622,10 @@ impl Car {
         }
 
         // Check if both cars are within the intersection area
-        let intersection_x_min = 325.0;
-        let intersection_x_max = 675.0;
-        let intersection_y_min = 360.0;
-        let intersection_y_max = 700.0;
+        let intersection_x_min = 260.0;
+        let intersection_x_max = 540.0;
+        let intersection_y_min = 288.0;
+        let intersection_y_max = 560.0;
         
         let car1_in_intersection = car1.pos.0 >= intersection_x_min && car1.pos.0 <= intersection_x_max &&
                                   car1.pos.1 >= intersection_y_min && car1.pos.1 <= intersection_y_max;

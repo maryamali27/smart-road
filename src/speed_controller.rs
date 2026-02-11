@@ -15,7 +15,7 @@ pub struct SpeedController {
 impl SpeedController {
     pub fn new(initial_speed: f32) -> Self {
         Self {
-            v_min: 0.0,
+            v_min: -100.0, // Allow reversing at up to 100 px/s
             v_max: 180.0,
             a_accel: 100.0,
             a_brake: -1800.0, // Increased braking for faster stops to prevent stacking

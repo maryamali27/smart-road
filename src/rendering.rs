@@ -41,7 +41,7 @@ impl<'a> Carcontroller<'a> {
                 };
                 
                 // Flip y-axis for rendering
-                let flipped_y = 1000.0 - car.pos.1;
+                let flipped_y = WINDOW_SIZE - car.pos.1;
                 
                 // Create destination rectangle
                 let dest_rect = Rect::new(
@@ -87,7 +87,7 @@ impl<'a> Carcontroller<'a> {
         let (min_crossing_time, max_crossing_time) = self.get_crossing_time_stats();
         
         // Draw background rectangle for stats (increased height for crossing times)
-        let stats_rect = Rect::new(10, 10, 300, 200);
+        let stats_rect = Rect::new(10, 10, 240, 200);
         canvas.set_draw_color(Color::RGBA(0, 0, 0, 150));
         canvas.fill_rect(stats_rect)?;
         
@@ -236,7 +236,7 @@ impl<'a> Carcontroller<'a> {
         // Get the four corners of the rotated rectangle
         let corners = hitbox.get_corners();
         let flipped_corners: Vec<(i32, i32)> = corners.iter()
-            .map(|(x, y)| (*x as i32, (1000.0 - y) as i32))
+            .map(|(x, y)| (*x as i32, (WINDOW_SIZE - y) as i32))
             .collect();
         
         // Draw the rectangle as lines connecting the corners
@@ -254,14 +254,16 @@ impl<'a> Carcontroller<'a> {
 }
 
 // Simple grid overlay function
+const WINDOW_SIZE: f32 = 800.0;
+
 pub fn draw_grid(canvas: &mut Canvas<Window>) -> Result<(), String> {
     canvas.set_draw_color(Color::RGBA(255, 255, 255, 100));
     
     // Draw 10x10 grid
     for i in 0..=10 {
-        let pos = (i * 100) as i32;
-        canvas.draw_line(sdl2::rect::Point::new(pos, 0), sdl2::rect::Point::new(pos, 1000))?;
-        canvas.draw_line(sdl2::rect::Point::new(0, pos), sdl2::rect::Point::new(1000, pos))?;
+        let pos = (i * 80) as i32;
+        canvas.draw_line(sdl2::rect::Point::new(pos, 0), sdl2::rect::Point::new(pos, 800))?;
+        canvas.draw_line(sdl2::rect::Point::new(0, pos), sdl2::rect::Point::new(800, pos))?;
     }
     
     Ok(())

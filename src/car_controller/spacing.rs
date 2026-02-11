@@ -5,10 +5,10 @@ impl<'a> Carcontroller<'a> {
     // Check if car is approaching intersection (within a certain distance threshold)
     pub(crate) fn is_approaching_intersection(&self, car: &Car) -> bool {
         // Define intersection boundaries - MUST match RadarSystem and Car bounds!
-        let intersection_min_x = 325.0;
-        let intersection_max_x = 675.0;
-        let intersection_min_y = 360.0;
-        let intersection_max_y = 700.0;
+        let intersection_min_x = 260.0;
+        let intersection_max_x = 540.0;
+        let intersection_min_y = 288.0;
+        let intersection_max_y = 560.0;
         
         let (x, y) = car.pos;
         

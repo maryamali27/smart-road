@@ -18,205 +18,118 @@ pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
 
     
 
-    // North direction (South to North) - Up arrow
+    // South direction (enters from bottom visually) - Up arrow
 
     let north_lanes = vec![
+    // left turn (leftmost lane, x=444, exits west into bottom west lane)  // Increased x by an additional 50 (total +100 from original) to shift even more to the right while keeping distances
+    Path::new(vec![
+        Waypoint { x: 424.0, y: -80.0 },
+        Waypoint { x: 424.0, y: 424.0 },
+        Waypoint { x: 20.0, y: 424.0 },  // Adjusted exit point accordingly to maintain path logic
+    ], false),
 
-        // left turn 
+    // straight path (middle lane, x=484)  // Increased x by an additional 50 (total +100)
+    Path::new(vec![
+        Waypoint { x: 484.0, y: -80.0 },
+        Waypoint { x: 484.0, y: 80.0 },
+        Waypoint { x: 484.0, y: 880.0 },
+    ], false),
 
-        Path::new(vec![
+    // right turn (rightmost lane, x=524, exits east into bottom east lane)  // Increased x by an additional 50 (total +100)
+    Path::new(vec![
+        Waypoint { x: 544.0, y: -80.0 },
+        Waypoint { x: 544.0, y: 266.0 },
+        Waypoint { x: 1080.0, y: 266.0 },  // Adjusted exit point accordingly
+    ], false),
+];
 
-            Waypoint { x: 480.0, y: -100.0 },
-
-            Waypoint { x: 480.0, y: 680.0 },
-
-            Waypoint { x: -100.0, y: 680.0 }, 
-
-        ], false),
-
-        
-
-        // straight path
-
-        Path::new(vec![
-
-            Waypoint { x: 530.0, y: -100.0 },
-
-            Waypoint { x: 530.0, y: 100.0 },
-
-            Waypoint { x: 530.0, y: 1100.0 }, 
-
-        ], false),
-
-        
-
-        // right turn
-
-        Path::new(vec![
-
-            Waypoint { x: 430.0, y: -100.0 },
-
-            Waypoint { x: 430.0, y: 520.0 },
-
-            Waypoint { x: 1200.0, y: 520.0 },
-
-
-
-        ], false),
-
-    ];
-
-    lanes.insert(Direction::North, north_lanes);
+lanes.insert(Direction::North, north_lanes);
 
     
 
-    // South direction (North to South) - Down arrow
+    // North direction (enters from top visually) - Down arrow
+let south_lanes = vec![
+    // left turn (leftmost lane, x=266, exits west into top west lane)
+    Path::new(vec![
+        Waypoint { x: 266.0, y: 880.0 },
+        Waypoint { x: 266.0, y: 540.0 },  // Moved down (lower y) for more forward movement
+        Waypoint { x: -30.0, y: 540.0 },  // Exit further down
+    ], false),
 
-    let south_lanes = vec![
+    // straight (middle lane, x=326)
+    Path::new(vec![
+        Waypoint { x: 326.0, y: 880.0 },
+        Waypoint { x: 326.0, y: 200.0 },  // Moved down for more forward movement
+        Waypoint { x: 326.0, y: -80.0 },
+    ], false),
 
-        // right turn
+    // right turn (rightmost lane, x=366, exits east into top east lane)
+    Path::new(vec![
+        Waypoint { x: 366.0, y: 880.0 },
+        Waypoint { x: 366.0, y: 360.0 },  // Moved down for more forward movement
+        Waypoint { x: 950.0, y: 360.0 },  // Exit further down
+    ], false),
+];
 
-        Path::new(vec![
-
-            Waypoint { x: 270.0, y: 1100.0 },
-
-            Waypoint { x: 270.0, y: 680.0 },
-
-            Waypoint { x: -100.0, y: 680.0 }, 
-
-        ], false),
-
-        
-
-        // straight
-
-        Path::new(vec![
-
-            Waypoint { x: 320.0, y: 1100.0 },
-
-            Waypoint { x: 320.0, y: 500.0 },
-
-            Waypoint { x: 320.0, y: -100.0 }, 
-
-        ], false),
-
-        
-
-        // left turn
-
-        Path::new(vec![
-
-            Waypoint { x: 370.0, y: 1100.0 },
-
-            Waypoint { x: 370.0, y: 520.0 },
-
-            Waypoint { x: 1100.0, y: 520.0 }, 
-
-        ], false),
-
-    ];
 
     lanes.insert(Direction::South, south_lanes);
 
     
 
-    // East direction (West to East) - Right arrow
+    // west direction (West to East) - Right arrow
 
     let east_lanes = vec![
+    // left
+    Path::new(vec![
+        Waypoint { x: -80.0, y: 366.0 },  // Decreased y by an additional 30 (total -90 from original 456) to shift even further up
+        Waypoint { x: 430.0, y: 366.0 },  // Decreased y by an additional 30
+        Waypoint { x: 430.0, y: 790.0 }, // Decreased y by an additional 30
+    ], false),
 
-        // left
+    // straight
+    Path::new(vec![
+        Waypoint { x: -80.0, y: 326.0 },  // Decreased y by an additional 30 (total -90 from original 416)
+        Waypoint { x: 720.0, y: 326.0 },  // Decreased y by an additional 30
+        Waypoint { x: 960.0, y: 326.0 }, // Decreased y by an additional 30
+    ], false),
 
-        Path::new(vec![
+    // right
+    Path::new(vec![
+    Waypoint { x: -80.0, y: 266.0 },  // Decreased y by an additional 30 (total -90 from original 376)
+    Waypoint { x: 256.0, y: 266.0 },  // Increased x by 40 to make the turn closer to the intersection (from 216 to 256)
+    Waypoint { x: 256.0, y: -190.0 }, // Adjusted x to match the new turn point for consistency
+], false),
+];
 
-            Waypoint { x: -100.0, y: 570.0 }, // Start off-screen left
-
-            Waypoint { x: 430.0, y: 570.0 },  // Enter screen
-
-            Waypoint { x: 430.0, y: 1100.0 }, // Exit south in correct lane
-
-        ], false),
-
-        
-
-        // straight
-
-        Path::new(vec![
-
-            Waypoint { x: -100.0, y: 520.0 }, // Start off-screen left
-
-            Waypoint { x: 900.0, y: 520.0 },  // Enter screen, curve up
-
-            Waypoint { x: 1200.0, y: 520.0 }, // Exit off-screen right
-
-        ], false),
-
-        
-
-        // right
-
-        Path::new(vec![
-
-            Waypoint { x: -100.0, y: 470.0 }, // Start off-screen left
-
-            Waypoint { x: 370.0, y: 470.0 },  // Enter screen, curve up
-
-            Waypoint { x: 370.0, y: -100.0 }, // Exit north in correct lane
-
-        ], false),
-
-    ];
-
-    lanes.insert(Direction::East, east_lanes);
+lanes.insert(Direction::East, east_lanes);
 
     
 
-    // West direction (East to West) - Left arrow
+// East direction (East to West) - Left arrow
+let west_lanes = vec![
+    // left
+    Path::new(vec![
+        Waypoint { x: 880.0, y: 424.0 },  // Decreased y by an additional 30 (total -60 from original 504) to shift further up
+        Waypoint { x: 376.0, y: 424.0 },  // Decreased y by an additional 30
+        Waypoint { x: 376.0, y: -140.0 }, // Decreased y by an additional 30 to maintain path logic
+    ], false),
 
-    let west_lanes = vec![
+    // straight
+    Path::new(vec![
+        Waypoint { x: 880.0, y: 484.0 },  // Decreased y by an additional 30 (total -60 from original 544)
+        Waypoint { x: 80.0, y: 484.0 },   // Decreased y by an additional 30
+        Waypoint { x: -160.0, y: 484.0 }, // Decreased y by an additional 30
+    ], false),
 
-        // left
+    // right
+    Path::new(vec![
+        Waypoint { x: 880.0, y: 532.0 },  // Decreased y by an additional 30 (total -60 from original 592)
+        Waypoint { x: 544.0, y: 532.0 },  // Decreased y by an additional 30
+        Waypoint { x: 544.0, y: 820.0 },  // Decreased y by an additional 30
+    ], false),
+];
 
-        Path::new(vec![
-
-            Waypoint { x: 1100.0, y: 630.0 }, // Start off-screen right
-
-            Waypoint { x: 270.0, y: 630.0 },  // Enter screen
-
-            Waypoint { x: 270.0, y: -100.0 }, // Exit north in correct lane
-
-        ], false),
-
-        
-
-        // straight
-
-        Path::new(vec![
-
-            Waypoint { x: 1100.0, y: 680.0 }, // Start off-screen right
-
-            Waypoint { x: 100.0, y: 680.0 },  // Enter screen
-
-            Waypoint { x: -200.0, y: 680.0 }, // Exit west
-
-        ], false),
-
-        
-
-        // right
-
-        Path::new(vec![
-
-            Waypoint { x: 1100.0, y: 740.0 }, // Start off-screen right
-
-            Waypoint { x: 530.0, y: 740.0 },  // Enter screen, curve down
-
-            Waypoint { x: 530.0, y: 1100.0 }, // Exit south in correct lane
-
-        ], false),
-
-    ];
-
-    lanes.insert(Direction::West, west_lanes);
+lanes.insert(Direction::West, west_lanes);
 
     
 

@@ -22,7 +22,7 @@ pub struct RadarSystem {
 impl RadarSystem {
     pub fn new() -> Self {
         Self {
-            intersection_bounds: (325.0, 360.0, 675.0, 700.0),
+            intersection_bounds: (260.0, 288.0, 540.0, 560.0),
             detected_cars: Vec::new(),
         }
     }
