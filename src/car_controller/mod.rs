@@ -266,6 +266,12 @@ impl<'a> Carcontroller<'a> {
 
             .collect();
 
+        // Collect IDs of yielding cars — override cars skip these in emergency braking
+        let yielding_car_ids: Vec<u32> = self.cars.iter()
+            .filter(|c| c.active && (c.is_yielding || c.forced_yield_timer > 0.0))
+            .map(|c| c.id)
+            .collect();
+
 
 
         // Emergency stop for low-priority cars with red warning inside intersection
@@ -1002,7 +1008,7 @@ impl<'a> Carcontroller<'a> {
 
                             // Checks for imminent collision (TTC < 1.0s) both inside and approaching intersection
 
-                            if self.cars[i].check_emergency_braking(&all_cars_data) {
+                            if self.cars[i].check_emergency_braking(&all_cars_data, &yielding_car_ids) {
 
                                 // CRITICAL FIX: If this is the active priority car and it's braking for a stopped car,
 

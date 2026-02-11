@@ -352,35 +352,46 @@ impl Car {
                     
                     if distance > 0.1 {
                         let to_other = (dx / distance, dy / distance);
-                        
+
                         // Check if I'm heading toward the other car (dot product)
                         let dot = my_direction.0 * to_other.0 + my_direction.1 * to_other.1;
-                        
+
+                        // HARD SAFETY: Very close range — bypass priority, use loose angle.
+                        // Prevents collisions when direction-based detection has gaps
+                        // or priority tiebreaker leaves one car unprotected.
+                        if distance < 40.0 && dot > 0.1 {
+                            let closing_speed = my_speed * dot.max(0.3);
+                            if closing_speed > 0.1 {
+                                let ttc = distance / closing_speed;
+                                min_time = min_time.min(ttc);
+                                if other_speed < 1.0 {
+                                    self.is_stopped_car_ahead = true;
+                                }
+                            }
+                            continue;
+                        }
+
                         // Stopped car detection: tighter angle to avoid false triggers on adjacent lanes
                         let stopped_car_ahead = other_speed < 1.0 && distance < 55.0 && dot > 0.6;
 
                         // Only consider collision if heading toward each other (dot > 0.5 means < 60 degrees)
                         if dot > 0.5 || stopped_car_ahead {
-                            // Calculate closing velocity (how fast we're approaching)
-                            // This is my speed component in the direction of the other car
-                            let my_closing_speed = my_speed * dot.max(0.3); // Minimum for stopped cars
-                            
-                            // For proper relative velocity, we'd need other car's direction too
-                            // For now, estimate: if they're also moving fast, they might be approaching
-                            // Simplified: use my closing speed as conservative estimate
+                            // Calculate closing velocity (my speed component toward other car)
+                            let my_closing_speed = my_speed * dot.max(0.3);
                             let closing_velocity = my_closing_speed;
-                            
+
                             if closing_velocity > 0.1 {
                                 let time_to_collision = distance / closing_velocity;
-                                
-                                // Priority system: Brake if lower priority OR if stopped car in path
-                                // Lower numeric value means HIGHER priority
-                                let should_brake = other_priority < self.priority || stopped_car_ahead;
-                                
+
+                                // Priority: brake if other has higher priority, OR equal priority with lower ID (tiebreaker)
+                                let should_brake = other_priority < self.priority
+                                    || (other_priority == self.priority && other_id < self.id)
+                                    || stopped_car_ahead;
+
                                 if should_brake {
                                     // We should brake for this car
                                     min_time = min_time.min(time_to_collision);
-                                    
+
                                     if stopped_car_ahead {
                                         self.is_stopped_car_ahead = true;
                                     }
@@ -397,30 +408,100 @@ impl Car {
     } 
     
     // Check if emergency braking should be activated
-    pub fn check_emergency_braking(&mut self, other_cars: &[(u32, (f32, f32), f32, u32)]) -> bool {
-        // CRITICAL: Skip emergency brake if emergency override is active
-        // This allows cars selected by emergency resolution to proceed
+    pub fn check_emergency_braking(&mut self, other_cars: &[(u32, (f32, f32), f32, u32)], yielding_car_ids: &[u32]) -> bool {
+        // Override cars: skip yielding cars (they're yielding to us) but still check everyone else.
+        // This prevents collisions between two override cars while allowing deadlock resolution.
+        // CRITICAL SAFETY: Even for yielding cars, if they're VERY close and directly ahead, we MUST brake.
         if self.emergency_override_active {
-            self.emergency_brake_active = false;
+            // Get my direction vector
+            let my_direction = if let Some(target) = self.path.get_current_target() {
+                let dx = target.x - self.pos.0;
+                let dy = target.y - self.pos.1;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > 0.1 { (dx / dist, dy / dist) } else { (0.0, 0.0) }
+            } else {
+                (0.0, 0.0)
+            };
+
+            // SAFETY CHECK: Check if ANY car (including yielding) is dangerously close and in path
+            for &(other_id, other_pos, _other_speed, _other_priority) in other_cars {
+                if other_id == self.id { continue; }
+                
+                let dx = other_pos.0 - self.pos.0;
+                let dy = other_pos.1 - self.pos.1;
+                let distance = (dx * dx + dy * dy).sqrt();
+                
+                // If car is VERY close (< 35px) and directly ahead, MUST brake regardless of yield status
+                if distance < 35.0 && distance > 0.1 {
+                    let to_other = (dx / distance, dy / distance);
+                    let dot = my_direction.0 * to_other.0 + my_direction.1 * to_other.1;
+                    
+                    if dot > 0.6 { // Within ~53 degrees ahead
+                        self.is_stopped_car_ahead = true;
+                        self.time_to_collision = distance / self.speed_controller.get_speed().max(1.0);
+                        if !self.emergency_brake_active {
+                            println!("OVERRIDE SAFETY BRAKE: Car {} - very close car {} at {:.1}px (dot: {:.2})", 
+                                self.id, other_id, distance, dot);
+                        }
+                        self.emergency_brake_active = true;
+                        return true;
+                    }
+                }
+            }
+
+            // Normal override path: skip yielding cars for TTC calculation
+            let non_yielding: Vec<(u32, (f32, f32), f32, u32)> = other_cars.iter()
+                .filter(|c| !yielding_car_ids.contains(&c.0))
+                .cloned()
+                .collect();
+
+            if non_yielding.is_empty() {
+                self.emergency_brake_active = false;
+                return false;
+            }
+
+            self.is_stopped_car_ahead = false;
+            self.time_to_collision = self.calculate_time_to_collision_with_priority(&non_yielding);
+
+            let activate_threshold = self.emergency_brake_threshold;
+            let release_threshold = activate_threshold + 0.5;
+
+            if !self.emergency_brake_active && self.time_to_collision < activate_threshold {
+                println!("OVERRIDE EMERGENCY BRAKE: Car {} - TTC: {:.2}s (override but collision imminent)", self.id, self.time_to_collision);
+                self.emergency_brake_active = true;
+                return true;
+            } else if self.emergency_brake_active && self.time_to_collision < release_threshold {
+                return true;
+            } else if self.emergency_brake_active {
+                self.emergency_brake_active = false;
+                return false;
+            }
             return false;
         }
         
         // Calculate time to collision for all nearby cars
         self.time_to_collision = self.calculate_time_to_collision_with_priority(other_cars);
         
-        // Emergency brake activates when TTC is critically low
-        if self.time_to_collision < self.emergency_brake_threshold {
-            if !self.emergency_brake_active {
-                let location = if self.is_in_intersection() { "inside" } else { "approaching" };
-                println!("EMERGENCY BRAKE: Car {} ({}) - TTC: {:.2}s", self.id, location, self.time_to_collision);
-            }
+        // Hysteresis: use higher threshold to release than to activate.
+        // This prevents oscillation (brake → release → brake → release every frame).
+        let activate_threshold = self.emergency_brake_threshold; // 0.8s
+        let release_threshold = activate_threshold + 0.5; // 1.3s — must be clearly safe to release
+
+        if !self.emergency_brake_active && self.time_to_collision < activate_threshold {
+            // Activate braking
+            let location = if self.is_in_intersection() { "inside" } else { "approaching" };
+            println!("EMERGENCY BRAKE: Car {} ({}) - TTC: {:.2}s", self.id, location, self.time_to_collision);
             self.emergency_brake_active = true;
             true
-        } else {
-            if self.emergency_brake_active {
-                println!("Emergency brake released: Car {} - TTC: {:.2}s", self.id, self.time_to_collision);
-            }
+        } else if self.emergency_brake_active && self.time_to_collision < release_threshold {
+            // Stay braking — threat hasn't cleared enough
+            true
+        } else if self.emergency_brake_active {
+            // Release — threat is well clear
+            println!("Emergency brake released: Car {} - TTC: {:.2}s", self.id, self.time_to_collision);
             self.emergency_brake_active = false;
+            false
+        } else {
             false
         }
     }
