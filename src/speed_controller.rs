@@ -15,10 +15,10 @@ pub struct SpeedController {
 impl SpeedController {
     pub fn new(initial_speed: f32) -> Self {
         Self {
-            v_min: -100.0, // Allow reversing at up to 100 px/s
-            v_max: 180.0,
-            a_accel: 100.0,
-            a_brake: -1800.0, // Increased braking for faster stops to prevent stacking
+            v_min: 0.0, // No reversing - prevents rear-end collisions
+            v_max: 180.0, // Increased for much faster normal movement
+            a_accel: 120.0, // Increased acceleration for responsiveness
+            a_brake: -3000.0, // Strong braking for immediate stops
             v_target: initial_speed,
             current_speed: initial_speed,
         }
@@ -57,8 +57,8 @@ impl SpeedController {
                 self.v_target = 0.0; // Complete stop when yielding
             }
             WarningState::Green => {
-                // Green warning: slow speed
-                self.v_target = 100.0; // gentle pre-brake outside intersection
+                // Green warning: very slow speed for maximum safety
+                self.v_target = 60.0; // Reduced from 100.0 for safer approach
             }
             WarningState::None => {
                 self.v_target = self.v_max;

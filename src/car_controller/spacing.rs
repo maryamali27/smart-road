@@ -68,8 +68,8 @@ impl<'a> Carcontroller<'a> {
     pub(crate) fn apply_safe_spacing(&mut self, car_index: usize, dt: f32, cars_in_intersection_count: usize) {
         use crate::types::CAR_HEIGHT;
         
-        let minimum_center_distance = CAR_HEIGHT + 10.0; // 50px minimum (10px edge gap, well above 30px collision radius)
-        let safe_following_distance = minimum_center_distance + 15.0; // 65px - tighter queue gaps
+        let minimum_center_distance = CAR_HEIGHT + 20.0; // 60px minimum (20px edge gap, well above 30px collision radius)
+        let safe_following_distance = minimum_center_distance + 25.0; // 85px - safer queue gaps
         
         let car = &self.cars[car_index];
         
@@ -276,7 +276,7 @@ impl<'a> Carcontroller<'a> {
             let distance_at_entry = (dx * dx + dy * dy).sqrt();
             
             // Check if would be too close (would cause unsolvable conflict)
-            if distance_at_entry < 55.0 {
+            if distance_at_entry < 70.0 { // Increased from 55.0 for more safety
                 // Check priorities - if other car has higher priority AND is stopped/slow, block entry
                 if other_car.priority < car.priority && other_speed < 30.0 {
                    /* println!("ENTRY BLOCKED: Car {} waiting - would conflict with stopped higher-priority Car {} (dist: {:.1}px)", 

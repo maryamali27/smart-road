@@ -29,7 +29,7 @@ pub struct Car {
     pub avoidance_vectors: Vec<(f32, f32)>, // Individual avoidance vectors from other cars
     pub emergency_brake_active: bool,
     pub time_to_collision: f32,
-    pub emergency_brake_threshold: f32,
+            pub emergency_brake_threshold: f32,
     pub is_stopped_car_ahead: bool, // Track if emergency brake is for a stopped car
     pub priority: u32,
     pub dynamic_window: DynamicWindow,
@@ -70,7 +70,7 @@ impl Car {
             avoidance_vectors: Vec::new(),
             emergency_brake_active: false,
             time_to_collision: f32::INFINITY,
-            emergency_brake_threshold: 0.8,
+            emergency_brake_threshold: 1.5, // Increased from 0.8 for more safety margin
             is_stopped_car_ahead: false,
             priority: id,
             dynamic_window: DynamicWindow::new(),
@@ -343,7 +343,7 @@ impl Car {
         for &(other_id, other_pos, other_speed, other_priority) in other_cars {
             if other_id != self.id {
                 let distance = self.distance_to_position(other_pos);
-                if distance < 100.0 {  // Detection range
+                if distance < 120.0 {  // Increased detection range for earlier reaction
                     let my_speed = self.speed_controller.get_speed();
                     
                     // Calculate vector from me to other car
@@ -357,7 +357,7 @@ impl Car {
                         let dot = my_direction.0 * to_other.0 + my_direction.1 * to_other.1;
                         
                         // Stopped car detection: tighter angle to avoid false triggers on adjacent lanes
-                        let stopped_car_ahead = other_speed < 1.0 && distance < 55.0 && dot > 0.6;
+                        let stopped_car_ahead = other_speed < 1.0 && distance < 70.0 && dot > 0.6;
 
                         // Only consider collision if heading toward each other (dot > 0.5 means < 60 degrees)
                         if dot > 0.5 || stopped_car_ahead {
@@ -441,18 +441,18 @@ impl Car {
         }
         self.speed_controller.update(dt);
         
-        // CRITICAL SAFETY FIX: If TTC is very low, reduce movement significantly to prevent collision
-        // The car needs time to decelerate, so if collision is very close, minimize movement
+        // CRITICAL SAFETY FIX: If TTC is very low, stop completely to prevent collision
+        // No movement allowed when collision is imminent
         let current_speed = self.speed_controller.get_speed();
-        let movement_factor = if self.time_to_collision < 0.4 {
-            // Extremely close - full stop
+        let movement_factor = if self.time_to_collision < 0.6 {
+            // Extremely close - complete stop
             0.0
-        } else if self.time_to_collision < 0.6 {
-            // Very close - heavy reduction
-            0.15
-        } else if self.time_to_collision < 0.8 {
-            // Close - moderate reduction
-            0.4
+        } else if self.time_to_collision < 1.0 {
+            // Very close - minimal movement only
+            0.1
+        } else if self.time_to_collision < 1.5 {
+            // Close - very reduced movement
+            0.3
         } else {
             // Normal emergency brake movement
             1.0
@@ -623,28 +623,11 @@ impl Car {
             return CollisionStatus::None;
         }
 
-        // Check if both cars are within the intersection area
-        let intersection_x_min = 260.0;
-        let intersection_x_max = 540.0;
-        let intersection_y_min = 288.0;
-        let intersection_y_max = 560.0;
-        
-        let car1_in_intersection = car1.pos.0 >= intersection_x_min && car1.pos.0 <= intersection_x_max &&
-                                  car1.pos.1 >= intersection_y_min && car1.pos.1 <= intersection_y_max;
-        
-        let car2_in_intersection = car2.pos.0 >= intersection_x_min && car2.pos.0 <= intersection_x_max &&
-                                  car2.pos.1 >= intersection_y_min && car2.pos.1 <= intersection_y_max;
-        
-        // Only check collisions if both cars are in the intersection
-        if !car1_in_intersection || !car2_in_intersection {
-            return CollisionStatus::None;
-        }
-
         let dx = car1.pos.0 - car2.pos.0;
         let dy = car1.pos.1 - car2.pos.1;
         let distance = (dx * dx + dy * dy).sqrt();
 
-        // Check thresholds
+        // Check thresholds - work everywhere, not just in intersection
         if distance < 30.0 {  // Collision radius
             CollisionStatus::Collision
         } else if distance < NEAR_MISS_RADIUS {

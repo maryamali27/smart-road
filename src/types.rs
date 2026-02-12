@@ -52,8 +52,8 @@ impl DynamicWindow {
     pub fn new() -> Self {
         Self {
             v_min: 0.0,
-            v_max: 100.0,  // CRITICAL: Must match SpeedController.v_max (100.0)
-            max_accel: 500.0,
+            v_max: 180.0,  // CRITICAL: Must match SpeedController.v_max (180.0)
+            max_accel: 800.0, // Increased for better responsiveness
         }
     }
     
