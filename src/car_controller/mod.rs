@@ -52,6 +52,11 @@ pub struct Carcontroller<'a> {
     pub max_speed: f32,
     pub total_speed_sum: f32,
     pub speed_sample_count: u32,
+    pub last_stats_reset: f32,
+    pub last_crossing_stats_reset: f32,
+    pub last_avg_speed: f32,
+    pub last_min_crossing_time: f32,
+    pub last_max_crossing_time: f32,
     
     /// Intersection Statistics
     pub min_crossing_time: f32,
@@ -123,6 +128,11 @@ impl<'a> Carcontroller<'a> {
             max_speed: 0.0,
             total_speed_sum: 0.0,
             speed_sample_count: 0,
+            last_stats_reset: 0.0,
+            last_crossing_stats_reset: 0.0,
+            last_avg_speed: 0.0,
+            last_min_crossing_time: 0.0,
+            last_max_crossing_time: 0.0,
             
             // Intersection statistics
             min_crossing_time: f32::INFINITY,

@@ -80,11 +80,11 @@ impl<'a> Carcontroller<'a> {
         // Set text color
         canvas.set_draw_color(Color::RGBA(255, 255, 255, 255));
         
-        // Get speed statistics
-        let (min_speed, max_speed, avg_speed) = self.get_speed_stats();
+        // Get current frame speed statistics (real-time)
+        let (min_speed, max_speed, avg_speed) = self.get_current_frame_speed_stats();
         
-        // Get crossing time statistics
-        let (min_crossing_time, max_crossing_time) = self.get_crossing_time_stats();
+        // Get recent crossing time statistics (real-time)
+        let (min_crossing_time, max_crossing_time) = self.get_recent_crossing_time_stats();
         
         // Draw background rectangle for stats (increased height for crossing times)
         let stats_rect = Rect::new(10, 10, 240, 200);
@@ -273,7 +273,7 @@ pub fn draw_grid(canvas: &mut Canvas<Window>) -> Result<(), String> {
 pub fn draw_final_stats(canvas: &mut Canvas<Window>, car_controller: &Carcontroller) -> Result<(), String> {
     let (collisions, near_misses, active_cars, total_spawned) = car_controller.get_stats();
     let (min_speed, max_speed, avg_speed) = car_controller.get_speed_stats();
-    let (min_crossing_time, max_crossing_time) = car_controller.get_crossing_time_stats();
+    let (min_crossing_time, max_crossing_time) = car_controller.get_recent_crossing_time_stats();
     
     // Clear canvas with dark background
     canvas.set_draw_color(Color::RGB(20, 20, 20));
