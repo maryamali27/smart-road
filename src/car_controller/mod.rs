@@ -27,10 +27,10 @@ mod stats;
 pub struct Carcontroller<'a> {
     /// List of active vehicles in the simulation
     pub cars: Vec<Car>,
-    
-    /// Texture used for rendering vehicles
-    pub car_texture: &'a sdl2::render::Texture<'a>,
-    
+
+    /// Textures used for rendering vehicles (0=car.png, 1=blue.png, 2=yellow.png)
+    pub car_textures: Vec<&'a sdl2::render::Texture<'a>>,
+
     /// Lane definitions for each direction
     pub lanes: HashMap<Direction, Vec<Path>>,
     
@@ -39,6 +39,7 @@ pub struct Carcontroller<'a> {
     pub max_cars: usize,
     pub total_collisions: u32,
     pub total_near_misses: u32,
+    pub total_cars_passed: u32,
     pub collision_pairs: Vec<(u32, u32)>,
     pub active_collision_pairs: Vec<(u32, u32)>,
     pub active_near_miss_pairs: Vec<(u32, u32)>,
@@ -81,6 +82,10 @@ pub struct Carcontroller<'a> {
     /// Timing Control
     /// Total accumulated game time (seconds)
     pub game_time: f32,
+
+    /// Simulation State
+    /// Whether the simulation is paused
+    pub paused: bool,
 }
 
 impl<'a> Carcontroller<'a> {
@@ -101,14 +106,14 @@ impl<'a> Carcontroller<'a> {
     
 
     /// Creates a new Carcontroller with default settings
-    /// 
+    ///
     /// # Arguments
-    /// * `car_texture` - The texture to use for rendering cars
-    pub fn new(car_texture: &'a sdl2::render::Texture<'a>) -> Self {
+    /// * `car_textures` - Vector of textures to use for rendering cars
+    pub fn new(car_textures: Vec<&'a sdl2::render::Texture<'a>>) -> Self {
         Self {
             // Core components
             cars: Vec::new(),
-            car_texture,
+            car_textures,
             lanes: create_directional_lanes(),
             
             // Simulation state
@@ -116,6 +121,7 @@ impl<'a> Carcontroller<'a> {
             max_cars: 50,
             total_collisions: 0,
             total_near_misses: 0,
+            total_cars_passed: 0,
             collision_pairs: Vec::new(),
             active_collision_pairs: Vec::new(),
             active_near_miss_pairs: Vec::new(),
@@ -157,6 +163,9 @@ impl<'a> Carcontroller<'a> {
             
             // Timing control
             game_time: 0.0,
+
+            // Simulation state
+            paused: false,
         }
     }
 
@@ -173,7 +182,7 @@ impl<'a> Carcontroller<'a> {
     }
 
     /// Spawns a new car in the specified direction if conditions are met
-    /// 
+    ///
     /// # Arguments
     /// * `direction` - The direction from which the car will enter the intersection
     pub fn spawn_car_in_direction(&mut self, direction: Direction) {
@@ -195,11 +204,10 @@ impl<'a> Carcontroller<'a> {
             // Distribute cars across available lanes (3 lanes per direction)
             let lane_index = (self.next_car_id as usize) % 3;
             let path = lanes[lane_index].clone();
-            
+
             // Get starting position from the first waypoint
             let start_pos = (path.waypoints()[0].x, path.waypoints()[0].y);
-            
-            // Check if spawn position is too close to existing cars
+// Check if spawn position is too close to existing cars
             let mut spawn_safe = true;
             for existing_car in &self.cars {
                 if existing_car.active {
@@ -216,16 +224,18 @@ impl<'a> Carcontroller<'a> {
             if !spawn_safe {
                 return; // Don't spawn - too close to existing cars
             }
-            
+
+            // Randomly select texture (0, 1, or 2)
+            let texture_index = (self.next_car_id as usize) % 3;
             // Create new car with initial speed of 150.0 (faster but controlled)
-            let car = Car::new(self.next_car_id, start_pos, path, 150.0);
-            
+            let car = Car::new(self.next_car_id, start_pos, path, 150.0, texture_index);
+
             // Log the spawn
             println!(
-                "Spawned car {} at pos ({:.1}, {:.1}) in direction {:?}", 
+                "Spawned car {} at pos ({:.1}, {:.1}) in direction {:?}",
                 self.next_car_id, start_pos.0, start_pos.1, direction
             );
-            
+
             // Add the car and update state
             self.add_car(car);
             self.last_spawn_instant = Some(now);
@@ -253,7 +263,14 @@ impl<'a> Carcontroller<'a> {
         self.spawn_car_in_direction(direction);
     }
 
-    
+
+    /// Sets the pause state of the simulation
+    ///
+    /// # Arguments
+    /// * `paused` - Whether the simulation should be paused
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+    }
 
     /// Updates all cars in the simulation
     /// 
@@ -261,6 +278,10 @@ impl<'a> Carcontroller<'a> {
     /// * `dt` - The time delta since the last update in seconds
     #[allow(unreachable_code)]
     pub fn update_all(&mut self, dt: f32) {
+        // Count cars that have completed their journey (inactive cars)
+        let completed_cars = self.cars.iter().filter(|car| !car.active).count();
+        self.total_cars_passed += completed_cars as u32;
+
         // Remove inactive cars
         self.cars.retain(|car| car.active);
         

@@ -8,7 +8,7 @@ use sdl2::keyboard::Keycode;
 use sdl2::image::LoadTexture;
 use std::time::Duration;
 
-use smart_road::{Carcontroller, Direction, draw_grid};
+use smart_road::{Carcontroller, Direction, draw_grid, draw_final_stats};
 
 fn main() -> Result<(), String> {
     // Print control instructions
@@ -18,7 +18,7 @@ fn main() -> Result<(), String> {
     println!("- R: Random vehicle spawn");
     println!("- G: Toggle grid display");
     println!("- H: Show/hide collision boundaries");
-    println!("- ESC: Exit simulation");
+    println!("- ESC: Show statistics (press again to exit)");
     println!("====================================\n");
 
     // Initialize SDL2
@@ -39,12 +39,15 @@ fn main() -> Result<(), String> {
     let texture_creator = canvas.texture_creator();
     let bg_texture = texture_creator.load_texture("assets/road-layout.png")?;
     let car_texture = texture_creator.load_texture("assets/car.png")?;
-    
-    // Create car controller
-    let mut car_controller = Carcontroller::new(&car_texture);
+    let blue_texture = texture_creator.load_texture("assets/blue.png")?;
+    let yellow_texture = texture_creator.load_texture("assets/yellow.png")?;
+
+    // Create car controller with all three textures
+    let mut car_controller = Carcontroller::new(vec![&car_texture, &blue_texture, &yellow_texture]);
 
     // Debug toggles
     let mut show_grid = false;
+    let mut paused = false;
 
     // Timing
     let mut last_frame = std::time::Instant::now();
@@ -60,7 +63,14 @@ fn main() -> Result<(), String> {
                     keycode: Some(Keycode::Escape),
                     ..
                 } => {
-                    break 'running;
+                    if paused {
+                        // If stats are showing, exit the program
+                        break 'running;
+                    } else {
+                        // Show stats overlay
+                        paused = true;
+                        car_controller.set_paused(true);
+                    }
                 },
                 Event::KeyDown { keycode: Some(key), .. } => {
                     match key {
@@ -82,12 +92,15 @@ fn main() -> Result<(), String> {
         let dt = last_frame.elapsed().as_secs_f32();
         last_frame = std::time::Instant::now();
 
-        // Update all cars
-        car_controller.update_all(dt);
-        // Update speed statistics
-        car_controller.update_speed_stats();
-        // Update crossing time statistics
-        car_controller.update_crossing_time_stats();
+        // Only update simulation if not paused
+        if !paused {
+            // Update all cars
+            car_controller.update_all(dt);
+            // Update speed statistics
+            car_controller.update_speed_stats();
+            // Update crossing time statistics
+            car_controller.update_crossing_time_stats();
+        }
 
         // Render
         canvas.clear();
@@ -98,7 +111,12 @@ fn main() -> Result<(), String> {
         if show_grid {
             draw_grid(&mut canvas)?;
         }
-        
+
+        // Draw statistics overlay if paused
+        if paused {
+            draw_final_stats(&mut canvas, &car_controller)?;
+        }
+
         canvas.present();
         ::std::thread::sleep(Duration::from_millis(16));
     }

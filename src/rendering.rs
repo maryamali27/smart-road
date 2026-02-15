@@ -53,7 +53,7 @@ impl<'a> Carcontroller<'a> {
                 
                 // Copy with rotation
                 canvas.copy_ex(
-                    self.car_texture,
+                    self.car_textures[car.texture_index],
                     None,
                     dest_rect,
                     angle as f64,
@@ -305,7 +305,6 @@ pub fn draw_final_stats(canvas: &mut Canvas<Window>, car_controller: &Carcontrol
     // Draw instructions
     canvas.set_draw_color(Color::RGB(200, 200, 200));
     draw_text_centered(canvas, 400, 500, "Press ESC again to exit")?;
-    draw_text_centered(canvas, 400, 530, "Press any other key to resume simulation")?;
     
     Ok(())
 }
