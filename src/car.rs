@@ -7,14 +7,15 @@ use crate::types::{CollisionStatus, WarningState, NEAR_MISS_RADIUS, DynamicWindo
 
 #[derive(Debug)]
 pub struct Car {
-    pub id: u32,              
-    pub pos: (f32, f32),      
+    pub id: u32,
+    pub pos: (f32, f32),
     pub path: Path,
-    pub speed_controller: SpeedController, 
+    pub speed_controller: SpeedController,
     pub active: bool,
+    pub texture_index: usize, // Index for which texture to use (0=car.png, 1=blue.png, 2=yellow.png)
     pub s_now: f32,
     pub s_target: f32,    // path distance
-    pub t_target: f32,    // absolute time you want to be at s_target 
+    pub t_target: f32,    // absolute time you want to be at s_target
     pub kp: f32,          // to control speed increase/decrease (for smooth changes in speed)
     pub near_miss_count: u32,
     pub collision_count: u32,
@@ -46,16 +47,17 @@ pub struct Car {
 }
 
 impl Car {
-    pub fn new(id: u32, start_pos: (f32, f32), path: Path, initial_speed: f32) -> Self {
+    pub fn new(id: u32, start_pos: (f32, f32), path: Path, initial_speed: f32, texture_index: usize) -> Self {
         Self {
             id,
             pos: start_pos,
             path,
             speed_controller: SpeedController::new(initial_speed),
             active: true,
-            s_now: 0.0, 
+            texture_index,
+            s_now: 0.0,
             s_target: 150.0,
-            t_target: 5.0,    
+            t_target: 5.0,
             kp: 0.8,          // Tune this between 0.5-1.2
             near_miss_count: 0,
             collision_count: 0,
