@@ -41,6 +41,7 @@ pub struct Carcontroller<'a> {
     pub total_near_misses: u32,
     pub collision_pairs: Vec<(u32, u32)>,
     pub active_collision_pairs: Vec<(u32, u32)>,
+    pub active_near_miss_pairs: Vec<(u32, u32)>,
     
     /// Detection Systems
     pub radar_system: RadarSystem,
@@ -117,6 +118,7 @@ impl<'a> Carcontroller<'a> {
             total_near_misses: 0,
             collision_pairs: Vec::new(),
             active_collision_pairs: Vec::new(),
+            active_near_miss_pairs: Vec::new(),
             
             // Detection systems
             radar_system: RadarSystem::new(),
@@ -197,6 +199,24 @@ impl<'a> Carcontroller<'a> {
             // Get starting position from the first waypoint
             let start_pos = (path.waypoints()[0].x, path.waypoints()[0].y);
             
+            // Check if spawn position is too close to existing cars
+            let mut spawn_safe = true;
+            for existing_car in &self.cars {
+                if existing_car.active {
+                    let dx = start_pos.0 - existing_car.pos.0;
+                    let dy = start_pos.1 - existing_car.pos.1;
+                    let distance = (dx * dx + dy * dy).sqrt();
+                    if distance < 100.0 { // Keep 100px away from existing cars
+                        spawn_safe = false;
+                        break;
+                    }
+                }
+            }
+            
+            if !spawn_safe {
+                return; // Don't spawn - too close to existing cars
+            }
+            
             // Create new car with initial speed of 150.0 (faster but controlled)
             let car = Car::new(self.next_car_id, start_pos, path, 150.0);
             
@@ -228,6 +248,8 @@ impl<'a> Carcontroller<'a> {
         
         // Use car ID to determine direction for predictable distribution
         let direction = directions[self.next_car_id as usize % directions.len()];
+        
+        // Only spawn one car at a time - no continuous spawning
         self.spawn_car_in_direction(direction);
     }
 
@@ -333,6 +355,10 @@ impl<'a> Carcontroller<'a> {
                     car.pos.1 -= dir.1 * correction;
                 }
             }
+
+            // Check for collisions BEFORE we return from the safe flow mode
+            // This detects if cars are touching after the safety pass
+            self.check_all_collisions();
 
             // We intentionally skip the legacy conflict / emergency / collision
             // pipeline; cars only move along their lanes with per-frame speed
@@ -1887,10 +1913,6 @@ impl<'a> Carcontroller<'a> {
         // the collision radius. This works for both random-spawned and
         // arrow-spawned cars without changing the higher-level control logic.
         self.enforce_minimum_separation();
-
-        self.check_all_collisions();
-
-        
 
         // Update speed statistics
 

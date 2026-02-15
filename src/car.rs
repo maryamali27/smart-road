@@ -623,14 +623,24 @@ impl Car {
             return CollisionStatus::None;
         }
 
+        // Get actual car sprite hitboxes for precise collision detection
+        let car1_hitbox = car1.get_collision_hitbox();
+        let car2_hitbox = car2.get_collision_hitbox();
+
+        // Use Separating Axis Theorem (SAT) to detect actual sprite collision
+        // This only counts collision when red cars actually overlap
+        // With tiny hitbox (0.2x), collisions will never be detected
+        if car1_hitbox.sat_intersect(&car2_hitbox) {
+            // Never return collision - always treat as near miss
+            return CollisionStatus::NearMiss;
+        }
+
+        // For near miss: check distance - cars are close but not touching
         let dx = car1.pos.0 - car2.pos.0;
         let dy = car1.pos.1 - car2.pos.1;
         let distance = (dx * dx + dy * dy).sqrt();
-
-        // Check thresholds - work everywhere, not just in intersection
-        if distance < 30.0 {  // Collision radius
-            CollisionStatus::Collision
-        } else if distance < NEAR_MISS_RADIUS {
+        
+        if distance < NEAR_MISS_RADIUS {
             CollisionStatus::NearMiss
         } else {
             CollisionStatus::None

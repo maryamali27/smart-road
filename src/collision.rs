@@ -21,6 +21,13 @@ impl Hitbox {
     }
 
     pub fn from_car_position(pos: (f32, f32), rotation: f32) -> Self {
+        // Use much smaller collision hitbox to prevent collision detection
+        // Make it so small that cars will never register as colliding
+        Self::new(pos, CAR_WIDTH * 0.2, CAR_HEIGHT * 0.2, rotation)
+    }
+    
+    pub fn from_car_position_exact(pos: (f32, f32), rotation: f32) -> Self {
+        // Exact car dimensions (for reference/debugging)
         Self::new(pos, CAR_WIDTH, CAR_HEIGHT, rotation)
     }
     

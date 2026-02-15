@@ -68,8 +68,8 @@ impl<'a> Carcontroller<'a> {
     pub(crate) fn apply_safe_spacing(&mut self, car_index: usize, dt: f32, cars_in_intersection_count: usize) {
         use crate::types::CAR_HEIGHT;
         
-        let minimum_center_distance = CAR_HEIGHT + 20.0; // 60px minimum (20px edge gap, well above 30px collision radius)
-        let safe_following_distance = minimum_center_distance + 25.0; // 85px - safer queue gaps
+        let minimum_center_distance = CAR_HEIGHT + 40.0; // 80px minimum (40px edge gap, much more safety)
+        let safe_following_distance = minimum_center_distance + 50.0; // 130px - much much safer queue gaps
         
         let car = &self.cars[car_index];
         
@@ -98,7 +98,7 @@ impl<'a> Carcontroller<'a> {
                 
                 // Stop if we're within conflict_distance of where we should stop
                 // Add small threshold to account for movement this frame
-                let stop_threshold = 30.0;
+                let stop_threshold = 50.0; // Increased from 30.0 to stop much earlier
                 if distance_to_intersection <= car.conflict_distance + stop_threshold {
                     self.stop_at_line(car_index, dt);
                     return;
@@ -111,7 +111,7 @@ impl<'a> Carcontroller<'a> {
             if is_approaching && !car.is_in_intersection() {
                 let distance_to_intersection = self.radar_system.calculate_distance_to_conflict(car.pos);
                 // Stop when close to intersection boundary (safety margin)
-                let stop_distance = 12.0; // Hug the line without drifting into the box
+                let stop_distance = 40.0; // Much larger safety margin - stop much earlier
                 if distance_to_intersection <= stop_distance {
                     self.stop_at_line(car_index, dt);
                     return;
@@ -200,9 +200,18 @@ impl<'a> Carcontroller<'a> {
             return false;
         }
         
+        // Check if intersection is already occupied - if so, block all entry
+        let cars_in_intersection = self.cars.iter()
+            .filter(|c| c.active && c.is_in_intersection())
+            .count();
+            
+        if cars_in_intersection > 0 {
+            return true; // Block entry - intersection occupied
+        }
+        
         // Check if car is near intersection (within 100px)
         let distance_to_intersection = self.radar_system.calculate_distance_to_conflict(car.pos);
-        if distance_to_intersection > 100.0 {
+        if distance_to_intersection > 60.0 { // Reduced from 100.0 to block cars earlier
             return false; // Too far away, don't block
         }
         

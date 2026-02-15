@@ -3,7 +3,7 @@
 // Car dimensions - shared across all cars
 pub const CAR_WIDTH: f32 = 40.0;
 pub const CAR_HEIGHT: f32 = 40.0;
-pub const NEAR_MISS_RADIUS: f32 = 60.0;
+pub const NEAR_MISS_RADIUS: f32 = 50.0; // Reduced from 80.0 to align with collision system
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {

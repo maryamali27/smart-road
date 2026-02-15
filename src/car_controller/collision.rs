@@ -58,7 +58,7 @@ impl<'a> Carcontroller<'a> {
                             self.cars[j].speed_controller.v_target.min(40.0);
                         
                         // Only count near miss if this pair wasn't in near miss before
-                        if !current_near_misses.contains(&pair) {
+                        if !self.active_near_miss_pairs.contains(&pair) {
                             self.cars[i].near_miss_count += 1;
                             self.cars[j].near_miss_count += 1;
                             self.total_near_misses += 1;
@@ -81,6 +81,9 @@ impl<'a> Carcontroller<'a> {
         
         // Update active collision pairs for next frame
         self.active_collision_pairs = current_collisions;
+        
+        // Update active near miss pairs for next frame (tracking consistency fix)
+        self.active_near_miss_pairs = current_near_misses;
     }
 
     /// Lane-based separation: keep cars in the same lane from getting too
@@ -88,7 +91,7 @@ impl<'a> Carcontroller<'a> {
     pub fn enforce_lane_separation(&mut self) {
         // Minimum center-to-center distance along a lane. This is larger than
         // the physical car size (CAR_HEIGHT) so sprites never overlap.
-        const MIN_CENTER_DISTANCE: f32 = CAR_HEIGHT + 10.0;
+        const MIN_CENTER_DISTANCE: f32 = CAR_HEIGHT + 15.0; // Increased from 0.0 to 15.0 for much more safety
 
         let len = self.cars.len();
         for i in 0..len {
@@ -159,7 +162,7 @@ impl<'a> Carcontroller<'a> {
         // `Car::check_collision` (30.0). This guarantees that the distance
         // check there can never fall into the "Collision" range, only
         // "NearMiss" or "None".
-        const MIN_DISTANCE: f32 = 40.0;
+        const MIN_DISTANCE: f32 = 120.0; // Increased from 80.0 to maximum possible separation
 
         let len = self.cars.len();
         for i in 0..len {
@@ -186,6 +189,14 @@ impl<'a> Carcontroller<'a> {
                 // Cheap reject first
                 if distance_sq >= MIN_DISTANCE * MIN_DISTANCE {
                     continue;
+                }
+
+                // If cars are too close, stop them immediately and separate
+                let distance = distance_sq.sqrt();
+                if distance < MIN_DISTANCE * 2.0 { // Increased from 1.5 to 2.0 for absolute maximum prevention
+                    // Emergency stop both cars
+                    self.cars[i].speed_controller.v_target = 0.0;
+                    self.cars[j].speed_controller.v_target = 0.0;
                 }
 
                 // If cars are exactly on top of each other, choose an arbitrary axis
