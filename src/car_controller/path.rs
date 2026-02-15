@@ -61,6 +61,7 @@ impl<'a> Carcontroller<'a> {
     }
     
     // Estimate the remaining distance for a car to finish its path (used for lane-based emergency priority)
+    #[allow(dead_code)]
     pub(crate) fn distance_to_path_completion(&self, car: &Car) -> f32 {
         let waypoint_count = car.path.waypoints().len();
         if waypoint_count == 0 || car.path.current_waypoint >= waypoint_count {
@@ -112,6 +113,7 @@ impl<'a> Carcontroller<'a> {
     }
     
     // Check if a car has a clear path to exit the intersection
+    #[allow(dead_code)]
     pub(crate) fn has_clear_path_to_exit(&self, car_id: u32, conflicting_cars: &[(u32, u32)]) -> bool {
         if let Some(car) = self.cars.iter().find(|c| c.id == car_id && c.active) {
             // Simple check: car is not blocked by other conflicting cars that are ahead

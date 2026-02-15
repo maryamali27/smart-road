@@ -3,6 +3,7 @@ use crate::radar::DetectedCar;
 use crate::types::{Priority, WarningState};
 
 impl<'a> Carcontroller<'a> {
+    #[allow(dead_code)]
     pub(crate) fn resolve_conflicts(&mut self, conflicts: Vec<(u32, u32)>) {
         // Reset all yielding status and warning states
         for car in &mut self.cars {
@@ -317,6 +318,7 @@ impl<'a> Carcontroller<'a> {
     }
     
     // Calculate estimated arrival time at intersection based on current speed and distance
+    #[allow(dead_code)]
     pub(crate) fn calculate_arrival_time(&self, car: &crate::car::Car) -> f32 {
         // If car is already in intersection, use current entry time
         if car.intersection_entry_time > 0.0 {

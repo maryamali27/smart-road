@@ -3,6 +3,7 @@ use super::Carcontroller;
 impl<'a> Carcontroller<'a> {
     // Detect and resolve emergency conflicts (both cars stopped/braking)
     // Returns true if emergency was resolved
+    #[allow(dead_code)]
     pub(crate) fn detect_and_resolve_emergency_conflicts(&mut self) -> bool {
         let mut emergency_pairs: Vec<(u32, u32)> = Vec::new();
 
@@ -123,6 +124,7 @@ impl<'a> Carcontroller<'a> {
     }
 
     /// How far is this car from exiting the intersection (lower = closer to exit = better candidate)
+    #[allow(dead_code)]
     fn distance_to_exit(&self, car_id: u32) -> f32 {
         let car = match self.cars.iter().find(|c| c.id == car_id && c.active) {
             Some(c) => c,
@@ -140,6 +142,7 @@ impl<'a> Carcontroller<'a> {
     }
 
     /// Check if `blocker` is in `blocked`'s forward path (blocker would need to move first)
+    #[allow(dead_code)]
     fn is_car_blocking(&self, blocker_id: u32, blocked_id: u32) -> bool {
         let blocker = match self.cars.iter().find(|c| c.id == blocker_id && c.active) {
             Some(c) => c,

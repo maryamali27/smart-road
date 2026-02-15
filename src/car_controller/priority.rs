@@ -2,6 +2,7 @@ use super::Carcontroller;
 
 impl<'a> Carcontroller<'a> {
     // Check if the priority car's path is clear (no slow/stopped cars ahead)
+    #[allow(dead_code)]
     pub(crate) fn is_priority_path_clear(&self, priority_car_id: u32) -> bool {
         let priority_car = match self.cars.iter().find(|c| c.id == priority_car_id) {
             Some(car) => car,
@@ -119,6 +120,7 @@ impl<'a> Carcontroller<'a> {
     
     // Evaluate a car for deadlock resolution priority
     // Returns a score: higher = better candidate (straight + no collision + clear path)
+    #[allow(dead_code)]
     pub(crate) fn evaluate_car_for_deadlock_resolution(&self, car_id: u32, conflicting_cars: &[(u32, u32)]) -> f32 {
         let car = match self.cars.iter().find(|c| c.id == car_id && c.active) {
             Some(c) => c,
@@ -194,6 +196,7 @@ impl<'a> Carcontroller<'a> {
     }
     
     // Apply priority speed boost to the active priority car
+    #[allow(dead_code)]
     pub(crate) fn apply_priority_speed_boost(&mut self, priority_car_id: u32) {
         // First check if car is in intersection (without mutable borrow)
         let is_in_intersection = self.cars.iter()

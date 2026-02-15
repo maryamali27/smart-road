@@ -8,6 +8,7 @@ impl<'a> Carcontroller<'a> {
 
     // Returns: Vec<(other_car_id, time_to_conflict, conflict_distance)>
 
+    #[allow(dead_code)]
     pub(crate) fn predict_conflicts_for_car(&self, car_id: u32, prediction_time: f32) -> Vec<(u32, f32, f32)> {
 
         let car = match self.cars.iter().find(|c| c.id == car_id && c.active) {
@@ -212,6 +213,7 @@ impl<'a> Carcontroller<'a> {
 
     // Returns true if any adjustments were made
 
+    #[allow(dead_code)]
     pub(crate) fn apply_predictive_speed_adjustments(&mut self, dt: f32) -> bool {
 
         let prediction_time = 3.0; // 3 seconds ahead
@@ -226,6 +228,7 @@ impl<'a> Carcontroller<'a> {
 
     
 
+    #[allow(dead_code)]
     fn apply_predictive_speed_adjustments_recursive(&mut self, dt: f32, prediction_time: f32, depth: u32, max_depth: u32) -> bool {
 
         if depth >= max_depth {

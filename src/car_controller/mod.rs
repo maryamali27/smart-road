@@ -237,6 +237,7 @@ impl<'a> Carcontroller<'a> {
     /// 
     /// # Arguments
     /// * `dt` - The time delta since the last update in seconds
+    #[allow(unreachable_code)]
     pub fn update_all(&mut self, dt: f32) {
         // Remove inactive cars
         self.cars.retain(|car| car.active);
@@ -345,10 +346,8 @@ impl<'a> Carcontroller<'a> {
         // self.apply_predictive_speed_adjustments(dt);
         // self.detect_and_resolve_emergency_conflicts();
 
-        
-
         // Collect car data for collision avoidance (exclude cars that passed through)
-
+        // This code is unreachable due to the return statement above but kept for reference
         let all_cars_data: Vec<(u32, (f32, f32), f32, u32)> = self.cars.iter()
 
             .filter(|car| car.active && !car.has_passed_intersection)

@@ -141,16 +141,17 @@ smart-road/
 │       ├── priority.rs         # Right-of-way and priority rules
 │       ├── spacing.rs          # Vehicle spacing and following distance
 │       └── stats.rs            # Performance metrics and statistics
-├── assets/                    # Game assets (images, sounds, etc.)
-└── Cargo.toml                 # Project configuration and dependencies
+├── assets/                     # Game assets (images, sounds, etc.)
+└── Cargo.toml                  # Project configuration and dependencies
 ```
 
-##  Requirements
+## Requirements
 
 - Rust 2021+
 - SDL2 with image support
 - Asset files in `assets/` directory
 
-## Done By 
+## Contributors
+
 - Maryam Ali
 - Alya Hasan
