@@ -34,6 +34,7 @@ fn main() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     let mut canvas = window.into_canvas().build().map_err(|e| e.to_string())?;
+    canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
 
     // Load textures
     let texture_creator = canvas.texture_creator();
@@ -122,15 +123,16 @@ fn main() -> Result<(), String> {
     }
 
     // Print stats to terminal when program closes
-    let (collisions, near_misses, active_cars, total_spawned) = car_controller.get_stats();
+    let (collisions, near_misses, active_cars, total_spawned, total_passed) = car_controller.get_stats();
     let (min_speed, max_speed, avg_speed) = car_controller.get_speed_stats();
     let (min_crossing_time, max_crossing_time) = car_controller.get_recent_crossing_time_stats();
-    
+
     println!("\n=== Simulation Statistics ===");
     println!("Collisions: {}", collisions);
     println!("Near Misses: {}", near_misses);
     println!("Active Cars: {}", active_cars);
     println!("Total Spawned: {}", total_spawned);
+    println!("Total Passed: {}", total_passed);
     println!("Min Speed: {:.1} px/s", min_speed);
     println!("Max Speed: {:.1} px/s", max_speed);
     println!("Avg Speed: {:.1} px/s", avg_speed);

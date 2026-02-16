@@ -40,7 +40,6 @@ impl<'a> Carcontroller<'a> {
                             self.cars[j].collision_count += 1;
                             self.total_collisions += 1;
                             self.collision_pairs.push(pair);
-                            println!("New collision: Car {} and Car {} - EMERGENCY STOP", car1_id, car2_id);
                         }
                         
                         // Track this collision for next frame
@@ -62,7 +61,6 @@ impl<'a> Carcontroller<'a> {
                             self.cars[i].near_miss_count += 1;
                             self.cars[j].near_miss_count += 1;
                             self.total_near_misses += 1;
-                            println!("Near miss: Car {} and Car {} - EMERGENCY SLOWDOWN", car1_id, car2_id);
                         }
                         
                         // Track this near miss for next frame
@@ -72,7 +70,6 @@ impl<'a> Carcontroller<'a> {
                         // Cars are no longer colliding - remove from active pairs if they were
                         if let Some(pos) = self.active_collision_pairs.iter().position(|&x| x == pair) {
                             self.active_collision_pairs.remove(pos);
-                            println!("Collision ended: Car {} and Car {}", car1_id, car2_id);
                         }
                     }
                 }

@@ -75,40 +75,41 @@ impl<'a> Carcontroller<'a> {
     }
     
     fn draw_stats(&self, canvas: &mut Canvas<Window>) -> Result<(), String> {
-        let (collisions, near_misses, active_cars, total_spawned) = self.get_stats();
-        
+        let (collisions, near_misses, active_cars, total_spawned, total_passed) = self.get_stats();
+
         // Set text color
         canvas.set_draw_color(Color::RGBA(255, 255, 255, 255));
-        
-        // Get current frame speed statistics (real-time)
+
+        // Get speed statistics
         let (min_speed, max_speed, avg_speed) = self.get_current_frame_speed_stats();
-        
-        // Get recent crossing time statistics (real-time)
+
+        // Get crossing time statistics
         let (min_crossing_time, max_crossing_time) = self.get_recent_crossing_time_stats();
-        
-        // Draw background rectangle for stats (increased height for crossing times)
-        let stats_rect = Rect::new(10, 10, 240, 200);
+
+        // Draw background rectangle for stats
+        let stats_rect = Rect::new(10, 10, 240, 220);
         canvas.set_draw_color(Color::RGBA(0, 0, 0, 150));
         canvas.fill_rect(stats_rect)?;
-        
+
         // Draw border
         canvas.set_draw_color(Color::RGBA(255, 255, 255, 255));
         canvas.draw_rect(stats_rect)?;
-        
+
         // Draw stats text
         self.draw_text(canvas, 20, 25, &format!("Collisions: {}", collisions))?;
         self.draw_text(canvas, 20, 45, &format!("Near Misses: {}", near_misses))?;
         self.draw_text(canvas, 20, 65, &format!("Active Cars: {}", active_cars))?;
         self.draw_text(canvas, 20, 85, &format!("Total Spawned: {}", total_spawned))?;
-        
+        self.draw_text(canvas, 20, 105, &format!("Total Passed: {}", total_passed))?;
+
         // Draw speed statistics
-        self.draw_text(canvas, 20, 105, &format!("Min Speed: {:.1} px/s", min_speed))?;
-        self.draw_text(canvas, 20, 125, &format!("Max Speed: {:.1} px/s", max_speed))?;
-        self.draw_text(canvas, 20, 145, &format!("Avg Speed: {:.1} px/s", avg_speed))?;
-        
+        self.draw_text(canvas, 20, 125, &format!("Min Speed: {:.1} px/s", min_speed))?;
+        self.draw_text(canvas, 20, 145, &format!("Max Speed: {:.1} px/s", max_speed))?;
+        self.draw_text(canvas, 20, 165, &format!("Avg Speed: {:.1} px/s", avg_speed))?;
+
         // Draw crossing time statistics
-        self.draw_text(canvas, 20, 165, &format!("Min Cross Time: {:.2}s", min_crossing_time))?;
-        self.draw_text(canvas, 20, 185, &format!("Max Cross Time: {:.2}s", max_crossing_time))?;
+        self.draw_text(canvas, 20, 185, &format!("Min Cross Time: {:.2}s", min_crossing_time))?;
+        self.draw_text(canvas, 20, 205, &format!("Max Cross Time: {:.2}s", max_crossing_time))?;
         
         Ok(())
     }
@@ -125,66 +126,7 @@ impl<'a> Carcontroller<'a> {
     }
     
     fn draw_char(&self, canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char) -> Result<(), String> {
-        // Simple 8x8 pixel font for basic characters
-        let pixels = match ch {
-            '0' => [0x3C, 0x66, 0x6E, 0x76, 0x66, 0x66, 0x3C, 0x00],
-            '1' => [0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00],
-            '2' => [0x3C, 0x66, 0x06, 0x0C, 0x18, 0x30, 0x7E, 0x00],
-            '3' => [0x3C, 0x66, 0x06, 0x1C, 0x06, 0x66, 0x3C, 0x00],
-            '4' => [0x06, 0x0E, 0x1E, 0x66, 0x7F, 0x06, 0x06, 0x00],
-            '5' => [0x7E, 0x60, 0x7C, 0x06, 0x06, 0x66, 0x3C, 0x00],
-            '6' => [0x3C, 0x66, 0x60, 0x7C, 0x66, 0x66, 0x3C, 0x00],
-            '7' => [0x7E, 0x06, 0x0C, 0x18, 0x30, 0x30, 0x30, 0x00],
-            '8' => [0x3C, 0x66, 0x66, 0x3C, 0x66, 0x66, 0x3C, 0x00],
-            '9' => [0x3C, 0x66, 0x66, 0x3E, 0x06, 0x66, 0x3C, 0x00],
-            'A' => [0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
-            'B' => [0x7C, 0x66, 0x66, 0x7C, 0x66, 0x66, 0x7C, 0x00],
-            'C' => [0x3C, 0x66, 0x60, 0x60, 0x60, 0x66, 0x3C, 0x00],
-            'D' => [0x78, 0x6C, 0x66, 0x66, 0x66, 0x6C, 0x78, 0x00],
-            'E' => [0x7E, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x7E, 0x00],
-            'F' => [0x7E, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x60, 0x00],
-            'G' => [0x3C, 0x66, 0x60, 0x6E, 0x66, 0x66, 0x3C, 0x00],
-            'H' => [0x66, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
-            'I' => [0x3C, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00],
-            'L' => [0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7E, 0x00],
-            'M' => [0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63, 0x63, 0x00],
-            'N' => [0x66, 0x76, 0x7E, 0x7E, 0x6E, 0x66, 0x66, 0x00],
-            'O' => [0x3C, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00],
-            'P' => [0x7C, 0x66, 0x66, 0x7C, 0x60, 0x60, 0x60, 0x00],
-            'R' => [0x7C, 0x66, 0x66, 0x7C, 0x6C, 0x66, 0x66, 0x00],
-            'S' => [0x3C, 0x66, 0x60, 0x3C, 0x06, 0x66, 0x3C, 0x00],
-            'T' => [0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00],
-            'U' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00],
-            'V' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00],
-            'W' => [0x63, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63, 0x00],
-            'Y' => [0x66, 0x66, 0x66, 0x3C, 0x18, 0x18, 0x18, 0x00],
-            'Z' => [0x7E, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x7E, 0x00],
-            'a' => [0x00, 0x00, 0x3C, 0x06, 0x3E, 0x66, 0x3E, 0x00],
-            'c' => [0x00, 0x00, 0x3C, 0x66, 0x60, 0x66, 0x3C, 0x00],
-            'd' => [0x06, 0x06, 0x3E, 0x66, 0x66, 0x66, 0x3E, 0x00],
-            'e' => [0x00, 0x00, 0x3C, 0x66, 0x7E, 0x60, 0x3C, 0x00],
-            'g' => [0x00, 0x00, 0x3E, 0x66, 0x66, 0x3E, 0x06, 0x3C],
-            'h' => [0x60, 0x60, 0x7C, 0x66, 0x66, 0x66, 0x66, 0x00],
-            'i' => [0x18, 0x00, 0x38, 0x18, 0x18, 0x18, 0x3C, 0x00],
-            'l' => [0x38, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00],
-            'm' => [0x00, 0x00, 0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63],
-            'n' => [0x00, 0x00, 0x7C, 0x66, 0x66, 0x66, 0x66, 0x00],
-            'o' => [0x00, 0x00, 0x3C, 0x66, 0x66, 0x66, 0x3C, 0x00],
-            'p' => [0x00, 0x00, 0x7C, 0x66, 0x66, 0x7C, 0x60, 0x60],
-            'r' => [0x00, 0x00, 0x7C, 0x66, 0x60, 0x60, 0x60, 0x00],
-            's' => [0x00, 0x00, 0x3E, 0x60, 0x3C, 0x06, 0x7C, 0x00],
-            't' => [0x30, 0x30, 0x7C, 0x30, 0x30, 0x30, 0x1C, 0x00],
-            'u' => [0x00, 0x00, 0x66, 0x66, 0x66, 0x66, 0x3E, 0x00],
-            'v' => [0x00, 0x00, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00],
-            'w' => [0x00, 0x00, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63],
-            'x' => [0x00, 0x00, 0x63, 0x36, 0x1C, 0x36, 0x63, 0x00],
-            ' ' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-            ':' => [0x00, 0x00, 0x18, 0x00, 0x00, 0x18, 0x00, 0x00],
-            '/' => [0x00, 0x03, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x00],
-            '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00],
-            _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-        };
-        
+        let pixels = get_char_pixels(ch);
         for row in 0..8 {
             for col in 0..8 {
                 if (pixels[row] >> (7 - col)) & 1 != 0 {
@@ -269,65 +211,91 @@ pub fn draw_grid(canvas: &mut Canvas<Window>) -> Result<(), String> {
     Ok(())
 }
 
-// Final statistics screen function
+// Final statistics overlay function
 pub fn draw_final_stats(canvas: &mut Canvas<Window>, car_controller: &Carcontroller) -> Result<(), String> {
-    let (collisions, near_misses, active_cars, total_spawned) = car_controller.get_stats();
+    let (collisions, near_misses, active_cars, total_spawned, total_passed) = car_controller.get_stats();
     let (min_speed, max_speed, avg_speed) = car_controller.get_speed_stats();
     let (min_crossing_time, max_crossing_time) = car_controller.get_recent_crossing_time_stats();
-    
-    // Clear canvas with dark background
-    canvas.set_draw_color(Color::RGB(20, 20, 20));
-    canvas.clear();
-    
-    // Draw title
-    canvas.set_draw_color(Color::RGB(255, 255, 255));
-    draw_text_centered(canvas, 400, 100, "SIMULATION STATISTICS")?;
-    
-    // Draw main statistics box
-    let main_stats_rect = Rect::new(150, 150, 500, 300);
-    canvas.set_draw_color(Color::RGB(40, 40, 40));
-    canvas.fill_rect(main_stats_rect)?;
-    canvas.set_draw_color(Color::RGB(100, 100, 100));
-    canvas.draw_rect(main_stats_rect)?;
-    
-    // Draw statistics text
-    canvas.set_draw_color(Color::RGB(255, 255, 255));
-    draw_text(canvas, 170, 170, &format!("Total Collisions: {}", collisions))?;
-    draw_text(canvas, 170, 200, &format!("Near Misses: {}", near_misses))?;
-    draw_text(canvas, 170, 230, &format!("Active Cars: {}", active_cars))?;
-    draw_text(canvas, 170, 260, &format!("Total Spawned: {}", total_spawned))?;
-    draw_text(canvas, 170, 290, &format!("Min Speed: {:.1} px/s", min_speed))?;
-    draw_text(canvas, 170, 320, &format!("Max Speed: {:.1} px/s", max_speed))?;
-    draw_text(canvas, 170, 350, &format!("Avg Speed: {:.1} px/s", avg_speed))?;
-    draw_text(canvas, 170, 380, &format!("Min Crossing Time: {:.2}s", min_crossing_time))?;
-    draw_text(canvas, 170, 410, &format!("Max Crossing Time: {:.2}s", max_crossing_time))?;
-    
-    // Draw instructions
-    canvas.set_draw_color(Color::RGB(200, 200, 200));
-    draw_text_centered(canvas, 400, 500, "Press ESC again to exit")?;
-    
+
+    // Draw semi-transparent dark overlay over the simulation (simulated blur)
+    canvas.set_draw_color(Color::RGBA(0, 0, 0, 160));
+    canvas.fill_rect(Rect::new(0, 0, 800, 800))?;
+
+    // Build all text lines
+    let lines = [
+        "SIMULATION STATISTICS",
+        "",
+        &format!("Total Collisions: {}", collisions),
+        &format!("Near Misses: {}", near_misses),
+        &format!("Active Cars: {}", active_cars),
+        &format!("Total Spawned: {}", total_spawned),
+        &format!("Total Passed: {}", total_passed),
+        "",
+        &format!("Min Speed: {:.1} px/s", min_speed),
+        &format!("Max Speed: {:.1} px/s", max_speed),
+        &format!("Avg Speed: {:.1} px/s", avg_speed),
+        "",
+        &format!("Min Crossing Time: {:.2}s", min_crossing_time),
+        &format!("Max Crossing Time: {:.2}s", max_crossing_time),
+        "",
+        "Press ESC again to exit",
+    ];
+
+    let scale = 2;
+    let line_height = 10 * scale as i32; // 8px char + 2px gap, scaled
+    let total_height = lines.len() as i32 * line_height;
+    let start_y = (800 - total_height) / 2;
+
+    for (i, line) in lines.iter().enumerate() {
+        let y = start_y + i as i32 * line_height;
+        draw_text_outlined_centered(canvas, 400, y, line, scale)?;
+    }
+
     Ok(())
 }
 
-fn draw_text_centered(canvas: &mut Canvas<Window>, center_x: i32, y: i32, text: &str) -> Result<(), String> {
-    let text_width = text.len() as i32 * 8; // 8 pixels per character
+fn draw_text_outlined_centered(canvas: &mut Canvas<Window>, center_x: i32, y: i32, text: &str, scale: u32) -> Result<(), String> {
+    let char_w = 8 * scale as i32;
+    let text_width = text.len() as i32 * char_w;
     let x = center_x - text_width / 2;
-    draw_text(canvas, x, y, text)
+
+    // Draw dark outline by rendering text offset in 8 directions
+    canvas.set_draw_color(Color::RGBA(0, 0, 0, 200));
+    for &(dx, dy) in &[(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,-1),(-1,1),(1,1)] {
+        draw_text_scaled(canvas, x + dx, y + dy, text, scale)?;
+    }
+
+    // Draw white text on top
+    canvas.set_draw_color(Color::RGBA(255, 255, 255, 255));
+    draw_text_scaled(canvas, x, y, text, scale)?;
+    Ok(())
 }
 
-fn draw_text(canvas: &mut Canvas<Window>, x: i32, y: i32, text: &str) -> Result<(), String> {
-    // Simple pixel-based text rendering
+fn draw_text_scaled(canvas: &mut Canvas<Window>, x: i32, y: i32, text: &str, scale: u32) -> Result<(), String> {
+    let char_w = 8 * scale as i32;
     let mut char_x = x;
     for ch in text.chars() {
-        draw_char(canvas, char_x, y, ch)?;
-        char_x += 8; // Character width
+        draw_char_scaled(canvas, char_x, y, ch, scale)?;
+        char_x += char_w;
     }
     Ok(())
 }
 
-fn draw_char(canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char) -> Result<(), String> {
-    // Simple 8x8 pixel font for basic characters
-    let pixels = match ch {
+fn draw_char_scaled(canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char, scale: u32) -> Result<(), String> {
+    let pixels = get_char_pixels(ch);
+    let s = scale as i32;
+    for row in 0..8 {
+        for col in 0..8 {
+            if (pixels[row as usize] >> (7 - col)) & 1 != 0 {
+                canvas.fill_rect(Rect::new(x + col * s, y + row * s, scale, scale))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn get_char_pixels(ch: char) -> [u8; 8] {
+    match ch {
         '0' => [0x3C, 0x66, 0x6E, 0x76, 0x66, 0x66, 0x3C, 0x00],
         '1' => [0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00],
         '2' => [0x3C, 0x66, 0x06, 0x0C, 0x18, 0x30, 0x7E, 0x00],
@@ -339,9 +307,15 @@ fn draw_char(canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char) -> Result<()
         '8' => [0x3C, 0x66, 0x66, 0x3C, 0x66, 0x66, 0x3C, 0x00],
         '9' => [0x3C, 0x66, 0x66, 0x3E, 0x06, 0x66, 0x3C, 0x00],
         'A' => [0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
+        'B' => [0x7C, 0x66, 0x66, 0x7C, 0x66, 0x66, 0x7C, 0x00],
         'C' => [0x3C, 0x66, 0x60, 0x60, 0x60, 0x66, 0x3C, 0x00],
+        'D' => [0x78, 0x6C, 0x66, 0x66, 0x66, 0x6C, 0x78, 0x00],
         'E' => [0x7E, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x7E, 0x00],
+        'F' => [0x7E, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x60, 0x00],
+        'G' => [0x3C, 0x66, 0x60, 0x6E, 0x66, 0x66, 0x3C, 0x00],
+        'H' => [0x66, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x66, 0x00],
         'I' => [0x3C, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00],
+        'K' => [0x66, 0x6C, 0x78, 0x70, 0x78, 0x6C, 0x66, 0x00],
         'L' => [0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7E, 0x00],
         'M' => [0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63, 0x63, 0x00],
         'N' => [0x66, 0x76, 0x7E, 0x7E, 0x6E, 0x66, 0x66, 0x00],
@@ -353,14 +327,19 @@ fn draw_char(canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char) -> Result<()
         'U' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00],
         'V' => [0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00],
         'W' => [0x63, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63, 0x00],
+        'X' => [0x63, 0x36, 0x1C, 0x1C, 0x36, 0x63, 0x63, 0x00],
         'Y' => [0x66, 0x66, 0x66, 0x3C, 0x18, 0x18, 0x18, 0x00],
+        'Z' => [0x7E, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x7E, 0x00],
         'a' => [0x00, 0x00, 0x3C, 0x06, 0x3E, 0x66, 0x3E, 0x00],
+        'b' => [0x60, 0x60, 0x7C, 0x66, 0x66, 0x66, 0x7C, 0x00],
         'c' => [0x00, 0x00, 0x3C, 0x66, 0x60, 0x66, 0x3C, 0x00],
         'd' => [0x06, 0x06, 0x3E, 0x66, 0x66, 0x66, 0x3E, 0x00],
         'e' => [0x00, 0x00, 0x3C, 0x66, 0x7E, 0x60, 0x3C, 0x00],
+        'f' => [0x1C, 0x30, 0x7C, 0x30, 0x30, 0x30, 0x30, 0x00],
         'g' => [0x00, 0x00, 0x3E, 0x66, 0x66, 0x3E, 0x06, 0x3C],
         'h' => [0x60, 0x60, 0x7C, 0x66, 0x66, 0x66, 0x66, 0x00],
         'i' => [0x18, 0x00, 0x38, 0x18, 0x18, 0x18, 0x3C, 0x00],
+        'k' => [0x60, 0x60, 0x66, 0x6C, 0x78, 0x6C, 0x66, 0x00],
         'l' => [0x38, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00],
         'm' => [0x00, 0x00, 0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63],
         'n' => [0x00, 0x00, 0x7C, 0x66, 0x66, 0x66, 0x66, 0x00],
@@ -373,20 +352,12 @@ fn draw_char(canvas: &mut Canvas<Window>, x: i32, y: i32, ch: char) -> Result<()
         'v' => [0x00, 0x00, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00],
         'w' => [0x00, 0x00, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63],
         'x' => [0x00, 0x00, 0x63, 0x36, 0x1C, 0x36, 0x63, 0x00],
+        'y' => [0x00, 0x00, 0x66, 0x66, 0x66, 0x3E, 0x06, 0x3C],
         ' ' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
         ':' => [0x00, 0x00, 0x18, 0x00, 0x00, 0x18, 0x00, 0x00],
         '/' => [0x00, 0x03, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x00],
         '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00],
         '-' => [0x00, 0x00, 0x00, 0x7E, 0x00, 0x00, 0x00, 0x00],
         _ => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-    };
-    
-    for row in 0..8 {
-        for col in 0..8 {
-            if (pixels[row] >> (7 - col)) & 1 != 0 {
-                canvas.draw_point(sdl2::rect::Point::new(x + col as i32, y + row as i32))?;
-            }
-        }
     }
-    Ok(())
 }

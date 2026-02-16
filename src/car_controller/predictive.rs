@@ -419,21 +419,8 @@ impl<'a> Carcontroller<'a> {
 
                 
 
-               /* if *is_speedup {
 
-                    println!("PREDICTIVE ADJUSTMENT: Car {} speeding up to {:.1} (target: {:.1}) to avoid conflict", car_id, new_speed, target_speed);
 
-                } else if *target_speed > 0.0 {
-
-                    println!("PREDICTIVE ADJUSTMENT: Car {} slowing down to {:.1} (target: {:.1}) to avoid conflict", car_id, new_speed, target_speed);
-
-                } else {
-
-                    println!("PREDICTIVE ADJUSTMENT: Car {} emergency brake (unsolvable conflict)", car_id);
-
-                }*/
-
-                
 
                 adjustments_made = true;
 

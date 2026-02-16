@@ -54,9 +54,7 @@ pub struct Carcontroller<'a> {
     pub max_speed: f32,
     pub total_speed_sum: f32,
     pub speed_sample_count: u32,
-    pub last_stats_reset: f32,
     pub last_crossing_stats_reset: f32,
-    pub last_avg_speed: f32,
     pub last_min_crossing_time: f32,
     pub last_max_crossing_time: f32,
     
@@ -136,9 +134,7 @@ impl<'a> Carcontroller<'a> {
             max_speed: 0.0,
             total_speed_sum: 0.0,
             speed_sample_count: 0,
-            last_stats_reset: 0.0,
             last_crossing_stats_reset: 0.0,
-            last_avg_speed: 0.0,
             last_min_crossing_time: 0.0,
             last_max_crossing_time: 0.0,
             
@@ -229,12 +225,6 @@ impl<'a> Carcontroller<'a> {
             let texture_index = (self.next_car_id as usize) % 3;
             // Create new car with initial speed of 150.0 (faster but controlled)
             let car = Car::new(self.next_car_id, start_pos, path, 150.0, texture_index);
-
-            // Log the spawn
-            println!(
-                "Spawned car {} at pos ({:.1}, {:.1}) in direction {:?}",
-                self.next_car_id, start_pos.0, start_pos.1, direction
-            );
 
             // Add the car and update state
             self.add_car(car);
@@ -539,8 +529,6 @@ impl<'a> Carcontroller<'a> {
 
                         if distance_to_intersection > 200.0 {
 
-                            //     self.cars[i].id, self.cars[i].pos.0, self.cars[i].pos.1);
-
                             self.cars[i].speed_controller.v_target = self.cars[i].speed_controller.v_max;
 
                             self.cars[i].speed_controller.current_speed = 20.0;
@@ -672,10 +660,6 @@ impl<'a> Carcontroller<'a> {
                         if is_aligned_and_blocking {
 
                             // Force the hard-stopped car to clear by allowing it to proceed
-
-                            println!("PRIORITY CLEARANCE: Car {} (hard-stopped) blocking priority Car {} (distance: {:.1}px, same lane)",
-
-                                self.cars[j].id, self.cars[i].id, distance);
 
                             hard_stopped[j] = false; // Remove from hard-stopped list
 
@@ -820,24 +804,6 @@ impl<'a> Carcontroller<'a> {
 
                         // Car is approaching intersection but blocked - stop it
 
-                        // Only log details for first car to reduce spam (once per second)
-
-                        static mut LAST_LOG_GAME_TIME: f32 = 0.0;
-
-                        unsafe {
-
-                            if (i == 0 || self.cars[i].id <= 2) && (self.game_time - LAST_LOG_GAME_TIME >= 1.0) {
-
-                                println!("ENTRY BLOCKED: Car {} - oldest: {}, capacity_full: {}, entry_blocked: {}, game_time: {:.2}s", 
-
-                                    self.cars[i].id, is_oldest_waiting, intersection_full, entry_blocked, self.game_time);
-
-                                LAST_LOG_GAME_TIME = self.game_time;
-
-                            }
-
-                        }
-
                         self.cars[i].speed_controller.v_target = 0.0;
 
                         self.cars[i].speed_controller.update(dt);
@@ -853,8 +819,6 @@ impl<'a> Carcontroller<'a> {
                             if self.cars[i].speed_controller.v_target == 0.0 {
 
                                 // Car was stopped but can now proceed - resume it
-
-                                println!("RESUMING: Car {} can now proceed (oldest in queue, capacity available)", self.cars[i].id);
 
                                 self.cars[i].speed_controller.v_target = self.cars[i].speed_controller.v_max;
 
@@ -955,29 +919,11 @@ impl<'a> Carcontroller<'a> {
 
                                 cars_entered_this_frame += 1;
 
-                                //     self.cars[i].id, 
-
-                                //     current_count, 
-
-                                //     self.intersection_capacity,
-
-                                //     cars_entered_this_frame);
-
                                 self.cars[i].speed_controller.v_target = self.cars[i].speed_controller.v_max;
 
                             } else if !can_enter {
 
-                                // Still full or would exceed capacity - don't resume
-
-                                // if would_enter_this_frame {
-
-                                //     println!("CAPACITY ENFORCEMENT: Car {} blocked from entering (current: {}, entries this frame: {}, capacity: {})", 
-
-                                //         self.cars[i].id, current_count, cars_entered_this_frame, self.intersection_capacity);
-
-                                // }
-
-                                // Keep car stopped
+                                // Still full or would exceed capacity - keep car stopped
 
                                 self.cars[i].speed_controller.v_target = 0.0;
 
@@ -1116,8 +1062,6 @@ impl<'a> Carcontroller<'a> {
                                 self.cars[i].emergency_override_active = false;
 
                                 self.cars[i].emergency_override_timer = 0.0;
-
-                                println!("EMERGENCY OVERRIDE EXPIRED: Car {} no longer has override", self.cars[i].id);
 
                             }
 
@@ -1902,12 +1846,6 @@ impl<'a> Carcontroller<'a> {
                                         self.cars[i].update(dt)
 
                                     }));
-
-                                    // if _update_result.is_err() {
-
-                                    //     println!("Car {} update failed, skipping", self.cars[i].id);
-
-                                    // }
 
                                 }
 

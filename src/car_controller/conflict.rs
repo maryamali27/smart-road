@@ -58,8 +58,6 @@ impl<'a> Carcontroller<'a> {
                 
                 // DEADLOCK RESOLUTION: If deadlock detected, use special evaluation
                 if self.deadlock_detected {
-                    println!("DEADLOCK RESOLUTION: Using deadlock resolution algorithm");
-                    
                     // Evaluate all conflicting cars and select best candidate
                     let mut candidates: Vec<(u32, f32)> = Vec::new(); // (car_id, score)
                     
@@ -75,19 +73,10 @@ impl<'a> Carcontroller<'a> {
                     
                     if !candidates.is_empty() {
                         selected_car_id = Some(candidates[0].0);
-                        println!("DEADLOCK RESOLUTION: Selected Car {} (score: {:.1}) - straight={}, clear_path=true, no_collision=true", 
-                            candidates[0].0, 
-                            candidates[0].1,
-                            self.radar_system.determine_path_type(
-                                self.cars.iter().find(|c| c.id == candidates[0].0).unwrap()
-                            ) == crate::types::PathType::Straight
-                        );
-                        
+
                         // Reset deadlock tracking after resolution
                         self.priority_boost_flip_count = 0;
                         self.deadlock_detected = false;
-                    } else {
-                        println!("DEADLOCK RESOLUTION: No valid candidates found, falling back to normal priority");
                     }
                 }
                 
@@ -114,7 +103,6 @@ impl<'a> Carcontroller<'a> {
                     if selected_car_id.is_none() && !conflicting_cars_in_intersection.is_empty() {
                         // Select the highest priority car (first in sorted list)
                         selected_car_id = Some(conflicting_cars_in_intersection[0].0);
-                        println!("PRIORITY FALLBACK: No clear path found, forcing selection of highest priority car {}", selected_car_id.unwrap());
                     }
                 }
                 
@@ -122,10 +110,6 @@ impl<'a> Carcontroller<'a> {
                 self.active_priority_car = selected_car_id;
                 
                 if let Some(active_id) = self.active_priority_car {
-                   /* println!("PRIORITY RESOLUTION: Car {} (priority {}) selected to proceed", 
-                        active_id, 
-                        self.cars.iter().find(|c| c.id == active_id).map(|c| c.priority).unwrap_or(0));*/
-                    
                     // Check if the priority car's path is clear and apply 30% speed boost
                     self.apply_priority_speed_boost(active_id);
                 }
@@ -156,7 +140,6 @@ impl<'a> Carcontroller<'a> {
                                 car.has_priority_boost = true;
                                 car.speed_controller.v_max = 130.0; // 30% boost (100 * 1.3)
                                 car.speed_controller.v_target = 130.0;
-                                //println!("PRIORITY BOOST: Car {} granted 30% speed boost (v_max: 130.0, path clear)", car_id);
                             }
                         } else {
                             // Path not clear - remove boost if active
@@ -164,7 +147,6 @@ impl<'a> Carcontroller<'a> {
                                 car.has_priority_boost = false;
                                 car.speed_controller.v_max = 100.0;
                                 car.speed_controller.v_target = car.speed_controller.v_target.min(100.0);
-                                //println!("PRIORITY BOOST REMOVED: Car {} lost boost (path blocked)", car_id);
                             }
                         }
                         

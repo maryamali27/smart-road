@@ -45,8 +45,6 @@ impl<'a> Carcontroller<'a> {
                 if distance < 100.0 {
                     // Emergency conflict detected
                     emergency_pairs.push((self.cars[i].id, self.cars[j].id));
-                    println!("EMERGENCY CONFLICT: Car {} and Car {} both stopped in intersection (dist: {:.1}px)",
-                        self.cars[i].id, self.cars[j].id, distance);
                 }
             }
         }
@@ -76,9 +74,6 @@ impl<'a> Carcontroller<'a> {
                 // Neither blocks the other, or mutual blocking → pick the one closer to exit
                 if car1_exit_dist < car2_exit_dist { car1_id } else { car2_id }
             };
-
-            println!("EMERGENCY RESOLUTION: Car {} selected (exit_dist: {:.0} vs {:.0}, blocks: {}|{})",
-                selected_car_id, car1_exit_dist, car2_exit_dist, car1_blocks_car2, car2_blocks_car1);
 
             // Elevate this car to active priority so conflict logic keeps yielding to it
             self.active_priority_car = Some(selected_car_id);

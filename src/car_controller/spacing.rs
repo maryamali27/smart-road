@@ -288,15 +288,11 @@ impl<'a> Carcontroller<'a> {
             if distance_at_entry < 70.0 { // Increased from 55.0 for more safety
                 // Check priorities - if other car has higher priority AND is stopped/slow, block entry
                 if other_car.priority < car.priority && other_speed < 30.0 {
-                   /* println!("ENTRY BLOCKED: Car {} waiting - would conflict with stopped higher-priority Car {} (dist: {:.1}px)", 
-                        car_id, other_car.id, distance_at_entry);*/
                     return true;
                 }
                 
                 // Check if other car is stopped and we can't avoid it
                 if other_speed < 1.0 {
-                   /* println!("ENTRY BLOCKED: Car {} waiting - Car {} is stopped in intersection (dist: {:.1}px)", 
-                        car_id, other_car.id, distance_at_entry);*/
                     return true;
                 }
             }

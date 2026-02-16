@@ -106,10 +106,6 @@ impl<'a> Carcontroller<'a> {
                 // Check if other car is slow or stopped (only for non-yielding cars)
                 let other_speed = other_car.speed_controller.get_speed();
                 if other_speed < 50.0 { // Car moving slower than 50% of normal speed
-                    if has_override {
-                        println!("PATH CHECK: Car {} with override blocked by Car {} (dot: {:.2}, dist: {:.1}px, speed: {:.1})", 
-                            priority_car_id, other_car.id, dot, distance, other_speed);
-                    }
                     return false; // Path is blocked by slow/stopped car
                 }
             }
@@ -220,8 +216,7 @@ impl<'a> Carcontroller<'a> {
                     car.has_priority_boost = true;
                     car.speed_controller.v_max = 130.0; // 30% boost (100 * 1.3)
                     car.speed_controller.v_target = 130.0;
-                  //  println!("PRIORITY BOOST: Car {} granted 30% speed boost (v_max: 130.0, path clear)", priority_car_id);
-                    
+
                     // Track deadlock: if same car lost boost and gained it again
                     if self.last_priority_car == Some(priority_car_id) && !had_boost_before {
                         self.priority_boost_flip_count += 1;
@@ -235,8 +230,7 @@ impl<'a> Carcontroller<'a> {
                     car.has_priority_boost = false;
                     car.speed_controller.v_max = 100.0;
                     car.speed_controller.v_target = car.speed_controller.v_target.min(100.0);
-                   // println!("PRIORITY BOOST REMOVED: Car {} lost boost (path blocked)", priority_car_id);
-                    
+
                     // Track deadlock: if same car gained boost and lost it again
                     if self.last_priority_car == Some(priority_car_id) && had_boost_before {
                         self.priority_boost_flip_count += 1;
@@ -252,7 +246,6 @@ impl<'a> Carcontroller<'a> {
             // Detect deadlock: if same car has flipped boost 3+ times
             if self.priority_boost_flip_count >= 3 {
                 self.deadlock_detected = true;
-                println!("DEADLOCK DETECTED: Car {} has flipped boost {} times", priority_car_id, self.priority_boost_flip_count);
             } else if self.priority_boost_flip_count == 0 {
                 // Reset deadlock flag when no flips
                 self.deadlock_detected = false;
