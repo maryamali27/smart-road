@@ -26,11 +26,6 @@ impl Hitbox {
         Self::new(pos, CAR_WIDTH * 0.2, CAR_HEIGHT * 0.2, rotation)
     }
     
-    pub fn from_car_position_exact(pos: (f32, f32), rotation: f32) -> Self {
-        // Exact car dimensions (for reference/debugging)
-        Self::new(pos, CAR_WIDTH, CAR_HEIGHT, rotation)
-    }
-    
     pub fn from_car_radar(pos: (f32, f32), rotation: f32) -> Self {
         // Radar hitbox: 1.5x width, 2x height (outside intersection)
         Self::new(pos, CAR_WIDTH * 1.5, CAR_HEIGHT * 2.0, rotation)
@@ -41,18 +36,6 @@ impl Hitbox {
         Self::new(pos, CAR_WIDTH * 2.5, CAR_HEIGHT * 2.5, rotation)
     }
 
-    pub fn predict_position(&self, velocity: (f32, f32), time_ahead: f32) -> Hitbox {
-        Hitbox {
-            center: (
-                self.center.0 + velocity.0 * time_ahead,
-                self.center.1 + velocity.1 * time_ahead
-            ),
-            width: self.width,
-            height: self.height,
-            rotation: self.rotation,
-        }
-    }
-    
     pub fn sat_intersect(&self, other: &Hitbox) -> bool {
         // Get the 4 axes to test (2 from each rectangle)
         let axes = self.get_axes();
@@ -121,16 +104,6 @@ impl Hitbox {
             (self.center.0 + (-half_width * cos + half_height * sin),
              self.center.1 + (-half_width * sin - half_height * cos)),
         ]
-    }
-}
-
-pub struct ConflictDetector {
-    pub prediction_time: f32,
-}
-
-impl ConflictDetector {
-    pub fn new(prediction_time: f32) -> Self {
-        Self { prediction_time }
     }
 }
 

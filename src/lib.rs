@@ -8,7 +8,6 @@ pub mod path;
 pub mod speed_controller;
 pub mod collision;
 pub mod car;
-pub mod radar;
 pub mod lanes;
 pub mod car_controller;
 pub mod rendering;
