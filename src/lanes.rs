@@ -1,15 +1,7 @@
 // Lane configuration for the intersection
-
-
-
 use std::collections::HashMap;
-
 use crate::path::{Path, Waypoint};
-
 use crate::types::Direction;
-
-
-
 // Directional lane system - 4 directions, 3 lanes each = 12 total lanes
 
 pub fn create_directional_lanes() -> HashMap<Direction, Vec<Path>> {
@@ -120,11 +112,6 @@ let west_lanes = vec![
     ], false),
 ];
 
-
 lanes.insert(Direction::West, west_lanes);
-
-    
-
     lanes
-
 }

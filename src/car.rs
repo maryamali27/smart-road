@@ -227,7 +227,7 @@ impl Car {
         let car2_hitbox = car2.get_collision_hitbox();
 
         if car1_hitbox.sat_intersect(&car2_hitbox) {
-            return CollisionStatus::NearMiss;
+            return CollisionStatus::Collision;
         }
 
         let dx = car1.pos.0 - car2.pos.0;

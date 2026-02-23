@@ -1,6 +1,5 @@
 // Main entry point for the Smart Road Traffic Simulation
 // Handles SDL initialization and the main game loop
-
 extern crate sdl2;
 
 use sdl2::event::Event;
@@ -12,7 +11,7 @@ use smart_road::{Carcontroller, Direction, draw_grid, draw_final_stats};
 
 fn main() -> Result<(), String> {
     // Print control instructions
-    println!("=== Smart Road Traffic Simulation ===");
+    println!("\n=== Smart Road Traffic Simulation ===");
     println!("Controls:");
     println!("- Arrow Keys: Spawn vehicles from corresponding directions");
     println!("- R: Random vehicle spawn");
